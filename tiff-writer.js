@@ -168,5 +168,94 @@
     return new Blob([buf], { type: "image/tiff" });
   }
 
-  global.CyanoExport = { setPngDpi, encodeGrayscaleTiff };
+  /**
+   * Builds a minimal, standards-compliant STORE (uncompressed) ZIP Blob
+   * from an array of { name: string, data: Uint8Array | ArrayBuffer }.
+   * Zero dependencies; ideal for PNG/JPG/TIFF tile bundles in mobile browsers.
+   */
+  function createZipBlob(files) {
+    const encoder = new TextEncoder();
+    const entries = files.map((file) => {
+      const nameBytes = encoder.encode(file.name);
+      const dataBytes =
+        file.data instanceof Uint8Array ? file.data : new Uint8Array(file.data);
+      return {
+        nameBytes,
+        dataBytes,
+        crc: crc32(dataBytes),
+        offset: 0,
+      };
+    });
+
+    const parts = [];
+    let offset = 0;
+
+    // Local file headers + payloads
+    for (const e of entries) {
+      e.offset = offset;
+      const header = new Uint8Array(30 + e.nameBytes.length);
+      const dv = new DataView(header.buffer);
+      dv.setUint32(0, 0x04034b50, true); // Local file header signature
+      dv.setUint16(4, 20, true);         // Version needed (2.0)
+      dv.setUint16(6, 0x0800, true);     // UTF-8 filename flag
+      dv.setUint16(8, 0, true);          // Compression: STORE (0)
+      dv.setUint16(10, 0, true);         // Mod time
+      dv.setUint16(12, 0x5421, true);    // Mod date
+      dv.setUint32(14, e.crc, true);     // CRC-32
+      dv.setUint32(18, e.dataBytes.length, true); // Compressed size
+      dv.setUint32(22, e.dataBytes.length, true); // Uncompressed size
+      dv.setUint16(26, e.nameBytes.length, true); // Filename length
+      dv.setUint16(28, 0, true);         // Extra field length
+      header.set(e.nameBytes, 30);
+
+      parts.push(header, e.dataBytes);
+      offset += header.length + e.dataBytes.length;
+    }
+
+    // Central directory headers
+    const cdStart = offset;
+    let cdSize = 0;
+    for (const e of entries) {
+      const cd = new Uint8Array(46 + e.nameBytes.length);
+      const dv = new DataView(cd.buffer);
+      dv.setUint32(0, 0x02014b50, true); // Central directory signature
+      dv.setUint16(4, 20, true);         // Version made by
+      dv.setUint16(6, 20, true);         // Version needed
+      dv.setUint16(8, 0x0800, true);     // UTF-8 flag
+      dv.setUint16(10, 0, true);         // STORE
+      dv.setUint16(12, 0, true);         // Mod time
+      dv.setUint16(14, 0x5421, true);    // Mod date
+      dv.setUint32(16, e.crc, true);
+      dv.setUint32(20, e.dataBytes.length, true);
+      dv.setUint32(24, e.dataBytes.length, true);
+      dv.setUint16(28, e.nameBytes.length, true);
+      dv.setUint16(30, 0, true);
+      dv.setUint16(32, 0, true);
+      dv.setUint16(34, 0, true);
+      dv.setUint16(36, 0, true);
+      dv.setUint32(38, 0, true);
+      dv.setUint32(42, e.offset, true);
+      cd.set(e.nameBytes, 46);
+
+      parts.push(cd);
+      cdSize += cd.length;
+    }
+
+    // End of central directory record
+    const eocd = new Uint8Array(22);
+    const edv = new DataView(eocd.buffer);
+    edv.setUint32(0, 0x06054b50, true);
+    edv.setUint16(4, 0, true);
+    edv.setUint16(6, 0, true);
+    edv.setUint16(8, entries.length, true);
+    edv.setUint16(10, entries.length, true);
+    edv.setUint32(12, cdSize, true);
+    edv.setUint32(16, cdStart, true);
+    edv.setUint16(20, 0, true);
+    parts.push(eocd);
+
+    return new Blob(parts, { type: "application/zip" });
+  }
+
+  global.CyanoExport = { setPngDpi, encodeGrayscaleTiff, createZipBlob };
 })(window);

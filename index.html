@@ -183,6 +183,8 @@
             </div>
           </div>
 
+          <div class="tile-nav-bar" id="tile-nav-bar" hidden aria-label="Kachel-Auswahl"></div>
+
           <div class="stage-viewport" id="stage-viewport">
             <div class="stage-loading" id="stage-loading" hidden>
               <div class="spinner" aria-hidden="true"></div>
@@ -377,12 +379,84 @@
             </div>
           </details>
 
-          <!-- PRINT / FOIL LAYOUT -->
-          <details class="panel" id="panel-print">
+          <!-- PRINT / FOIL FORMAT & TILING -->
+          <details class="panel" id="panel-print" open>
             <summary class="panel-head">
-              <h2 class="panel-title">Druckbogen · Rand &amp; Testkeil</h2>
+              <h2 class="panel-title">Folienformat (A5/A4/A3) &amp; Kacheln</h2>
             </summary>
             <div class="control-stack">
+              <div>
+                <div class="slider-label-row">
+                  <span>Folienformat</span>
+                  <span class="slider-value" id="val-format-dims">Frei</span>
+                </div>
+                <div class="format-btn-group" id="format-btn-group">
+                  <button type="button" class="btn btn-sm btn-toggle is-active" data-format="free">Frei</button>
+                  <button type="button" class="btn btn-sm btn-toggle" data-format="A5">A5</button>
+                  <button type="button" class="btn btn-sm btn-toggle" data-format="A4">A4</button>
+                  <button type="button" class="btn btn-sm btn-toggle" data-format="A3">A3</button>
+                </div>
+              </div>
+
+              <div id="orient-wrap" hidden>
+                <div class="slider-label-row">
+                  <span>Ausrichtung</span>
+                  <span class="slider-value" id="val-orient-label">Auto</span>
+                </div>
+                <div class="orient-btn-group" id="orient-btn-group">
+                  <button type="button" class="btn btn-sm btn-toggle is-active" data-orient="auto">Auto</button>
+                  <button type="button" class="btn btn-sm btn-toggle" data-orient="portrait">Hoch</button>
+                  <button type="button" class="btn btn-sm btn-toggle" data-orient="landscape">Quer</button>
+                </div>
+              </div>
+
+              <label class="check-row" id="tile-enable-row">
+                <input type="checkbox" id="chk-tile-enabled" />
+                <span><strong>Auf Kacheln aufteilen</strong> (mehrere Folien)</span>
+              </label>
+
+              <div class="tile-box" id="tile-options" hidden>
+                <div class="tile-preset-row" id="tile-preset-row" aria-label="Kachel-Raster Schnellwahl">
+                  <button type="button" class="tile-chip" data-grid="2x1">2×1</button>
+                  <button type="button" class="tile-chip" data-grid="1x2">1×2</button>
+                  <button type="button" class="tile-chip is-active" data-grid="2x2">2×2</button>
+                  <button type="button" class="tile-chip" data-grid="3x2">3×2</button>
+                  <button type="button" class="tile-chip" data-grid="2x3">2×3</button>
+                  <button type="button" class="tile-chip" data-grid="3x3">3×3</button>
+                </div>
+
+                <div class="field-grid-2">
+                  <label class="input-field">
+                    <span>Spalten (↔)</span>
+                    <input type="number" id="inp-tile-cols" min="1" max="6" step="1" value="2" />
+                  </label>
+                  <label class="input-field">
+                    <span>Zeilen (↕)</span>
+                    <input type="number" id="inp-tile-rows" min="1" max="6" step="1" value="2" />
+                  </label>
+                </div>
+
+                <div class="field-grid-2">
+                  <label class="input-field">
+                    <span>Überlappung (mm)</span>
+                    <input type="number" id="inp-tile-overlap" min="0" max="30" step="1" value="10" />
+                  </label>
+                  <label class="input-field">
+                    <span>Einzelfolie-Format</span>
+                    <select id="sel-tile-format">
+                      <option value="A5">DIN A5 (148×210)</option>
+                      <option value="A4" selected>DIN A4 (210×297)</option>
+                      <option value="A3">DIN A3 (297×420)</option>
+                    </select>
+                  </label>
+                </div>
+
+                <label class="check-row">
+                  <input type="checkbox" id="chk-tile-marks" checked />
+                  <span>Klebelinie, Passkreuze &amp; Kachel-ID drucken</span>
+                </label>
+              </div>
+
               <div class="field-grid-2">
                 <label class="input-field">
                   <span>Auflösung (Export)</span>
@@ -452,21 +526,40 @@
               <input type="text" id="inp-export-name" placeholder="negativ_motiv" />
             </label>
 
-            <div class="export-grid">
-              <button type="button" class="btn btn-primary btn-sm" id="btn-download-png">
-                ↓ PNG
-              </button>
-              <button type="button" class="btn btn-sm" id="btn-download-tiff">
-                ↓ TIFF
-              </button>
-              <button type="button" class="btn btn-sm" id="btn-download-jpg">
-                ↓ JPG
+            <div id="export-single-box">
+              <div class="export-grid">
+                <button type="button" class="btn btn-primary btn-sm" id="btn-download-png">
+                  ↓ PNG
+                </button>
+                <button type="button" class="btn btn-sm" id="btn-download-tiff">
+                  ↓ TIFF
+                </button>
+                <button type="button" class="btn btn-sm" id="btn-download-jpg">
+                  ↓ JPG
+                </button>
+              </div>
+            </div>
+
+            <div id="export-tiled-box" class="tile-export-stack" hidden>
+              <div class="tile-export-row">
+                <select id="sel-export-fmt" aria-label="Dateiformat für Kacheln">
+                  <option value="png" selected>PNG (DPI)</option>
+                  <option value="tiff">TIFF (8-Bit)</option>
+                  <option value="jpg">JPG (95 %)</option>
+                </select>
+                <button type="button" class="btn btn-primary btn-sm" id="btn-download-zip">
+                  ↓ Alle Kacheln (ZIP)
+                </button>
+              </div>
+              <button type="button" class="btn btn-sm btn-block" id="btn-download-active-tile">
+                ↓ Aktuelle Kachel (A1) herunterladen
               </button>
             </div>
+
             <p class="export-hint">
               <strong>PNG</strong> (empfohlen) und <strong>TIFF</strong> speichern verlustfreie
-              8-Bit-Graustufen inklusive DPI-Wert. Beim Export werden keine EXIF-/GPS-Daten
-              übernommen.
+              8-Bit-Graustufen inklusive exakter DPI-Metadaten (1:1 Massstab für A5/A4/A3). Keine
+              EXIF-/GPS-Daten.
             </p>
           </div>
         </aside>
@@ -477,6 +570,7 @@
       <div class="footer-inner">
         <span>© 2026 Simon Odermatt · Atelier Reussinsel 38, Luzern · 100 % lokal im Browser</span>
         <nav class="footer-links" aria-label="Rechtliches und Links">
+          <a href="./?install=1" id="footer-install-link">App installieren</a>
           <a href="./impressum.html">Impressum &amp; Disclaimer</a>
           <a href="./datenschutz.html">Datenschutz (revDSG)</a>
           <a href="https://github.com/simonodermatt/cyanotypie-editor" rel="noopener noreferrer" target="_blank">
@@ -485,6 +579,71 @@
         </nav>
       </div>
     </footer>
+
+    <!-- Mobile PWA Install Modal -->
+    <div class="install-modal-backdrop" id="install-modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="install-modal-title">
+      <div class="install-modal">
+        <div class="install-modal-head">
+          <img src="./assets/logo.svg" alt="Cyanotypie-Editor Icon" />
+          <div>
+            <h2 id="install-modal-title">App auf Handy installieren</h2>
+            <p>Startet im Vollbild &amp; funktioniert auch offline</p>
+          </div>
+          <button type="button" class="install-modal-close" id="btn-close-install-modal" aria-label="Schliessen">✕</button>
+        </div>
+
+        <div class="install-modal-body">
+          <div id="install-native-wrap" hidden>
+            <button type="button" class="btn btn-primary btn-block" id="btn-trigger-native-install">
+              Jetzt auf diesem Gerät installieren
+            </button>
+          </div>
+
+          <div class="install-os-card">
+            <p class="install-os-title">iPhone &amp; iPad (Safari)</p>
+            <ol class="install-steps">
+              <li>Diese Seite in <strong>Safari</strong> öffnen.</li>
+              <li>Unten auf das <strong>Teilen-Symbol</strong> (Quadrat mit Pfeil ↑) tippen.</li>
+              <li><strong>„Zum Home-Bildschirm“</strong> wählen und mit <strong>„Hinzufügen“</strong> bestätigen.</li>
+            </ol>
+          </div>
+
+          <div class="install-os-card">
+            <p class="install-os-title">Android (Chrome / Edge)</p>
+            <ol class="install-steps">
+              <li>Oben rechts auf das <strong>Menü (⋮)</strong> tippen.</li>
+              <li><strong>„App installieren“</strong> oder <strong>„Zum Startbildschirm hinzufügen“</strong> wählen.</li>
+            </ol>
+          </div>
+
+          <div>
+            <p class="install-os-title">Direkter Installations-Link zum Senden</p>
+            <div class="install-link-box">
+              <input
+                type="text"
+                class="install-link-input"
+                id="inp-install-link"
+                value="https://simonodermatt.github.io/cyanotypie-editor/?install=1"
+                readonly
+                aria-label="Installations-Link"
+              />
+              <button type="button" class="btn btn-sm btn-primary" id="btn-copy-install-link">
+                Kopieren
+              </button>
+            </div>
+          </div>
+
+          <div class="install-modal-actions">
+            <button type="button" class="btn btn-sm" id="btn-share-install-link" hidden>
+              Link teilen
+            </button>
+            <button type="button" class="btn btn-sm btn-subtle" id="btn-dismiss-install-modal">
+              Schliessen
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
 
     <script src="./vendor/utif/UTIF.js"></script>
     <script src="./tiff-writer.js"></script>

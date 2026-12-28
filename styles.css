@@ -1254,6 +1254,237 @@ input[type="range"]::-moz-range-thumb {
 }
 
 /* =====================================================================
+   DIN FORMAT, TILING & MOBILE INSTALL MODAL
+   ===================================================================== */
+.format-btn-group {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.orient-btn-group {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.tile-preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.tile-chip {
+  padding: 4px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--cyano-border-strong);
+  background: var(--paper);
+  color: var(--cyano-deep);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.tile-chip:hover {
+  background: var(--paper-tint);
+  border-color: var(--cyano-primary);
+}
+
+.tile-chip.is-active {
+  background: var(--cyano-primary);
+  border-color: var(--cyano-primary);
+  color: #ffffff;
+}
+
+.tile-box {
+  margin-top: 4px;
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  border: 1px solid var(--cyano-border);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.tile-nav-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 14px;
+  background: var(--paper-pure);
+  border-bottom: 1px solid var(--cyano-border);
+}
+
+.tile-nav-label {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--cyano-primary);
+  margin-right: 4px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.tile-export-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.tile-export-row {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  gap: 6px;
+}
+
+.nav-install-btn {
+  background: #ffffff;
+  color: var(--cyano-ink);
+  border-color: #ffffff;
+  font-weight: 700;
+}
+
+.nav-install-btn:hover {
+  background: #e6f0fa;
+  color: var(--cyano-ink);
+  border-color: #e6f0fa;
+}
+
+/* Mobile Install Guide Modal */
+.install-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(8, 30, 56, 0.62);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.install-modal {
+  position: relative;
+  width: 100%;
+  max-width: 480px;
+  background: var(--paper-pure);
+  border: 1px solid var(--cyano-border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+}
+
+.install-modal-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 20px;
+  background: linear-gradient(135deg, var(--cyano-ink) 0%, var(--cyano-primary) 100%);
+  color: #ffffff;
+}
+
+.install-modal-head img {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  flex-shrink: 0;
+}
+
+.install-modal-head h2 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1.15rem;
+  color: #ffffff;
+}
+
+.install-modal-head p {
+  margin: 2px 0 0;
+  font-size: 0.76rem;
+  color: #cfe1f5;
+}
+
+.install-modal-close {
+  margin-left: auto;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: transparent;
+  color: #ffffff;
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.install-modal-close:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.install-modal-body {
+  padding: 18px 20px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.install-steps {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  color: var(--cyano-deep);
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+
+.install-os-card {
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  border: 1px solid var(--cyano-border);
+}
+
+.install-os-title {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--cyano-primary);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin: 0 0 6px;
+}
+
+.install-link-box {
+  display: flex;
+  gap: 6px;
+  align-items: stretch;
+}
+
+.install-link-input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--cyano-border-strong);
+  background: var(--paper-tint);
+  color: var(--cyano-ink);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+}
+
+.install-modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* =====================================================================
    RESPONSIVE
    ===================================================================== */
 @media (max-width: 1024px) {
@@ -1304,6 +1535,10 @@ input[type="range"]::-moz-range-thumb {
   }
 
   .legal-contact-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .tile-export-row {
     grid-template-columns: 1fr;
   }
 }

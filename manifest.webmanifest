@@ -1,13 +1,16 @@
 {
+  "id": "./",
   "name": "Cyanotypie-Editor",
   "short_name": "Cyanotypie",
-  "description": "Negativ-Folien für Cyanotypie-Kontaktbelichtung direkt im Browser erstellen (100 % lokal, inkl. TIFF-Unterstützung).",
+  "description": "Negativ-Folien (A5, A4, A3 & Kacheln) für Cyanotypie-Kontaktbelichtung direkt im Browser erstellen — 100 % lokal, inkl. TIFF-Unterstützung.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
+  "orientation": "any",
   "background_color": "#f4f7fb",
   "theme_color": "#0c2b50",
   "lang": "de",
+  "categories": ["graphics", "photography", "utilities"],
   "icons": [
     {
       "src": "./assets/icon-192.png",

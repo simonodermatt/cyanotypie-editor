@@ -74,6 +74,13 @@
   const urlParams = new URLSearchParams(window.location.search);
   const IS_EMBED = urlParams.get("embed") === "1";
 
+  const DIN_FORMATS = {
+    A5: { w: 148, h: 210 },
+    A4: { w: 210, h: 297 },
+    A3: { w: 297, h: 420 },
+  };
+  const ROW_LETTERS = "ABCDEFGHIJ";
+
   const state = {
     sourceCanvas: null, // Original oriented canvas (up to full resolution)
     previewBaseCanvas: null, // Downscaled rotated/flipped canvas for fast live preview
@@ -90,6 +97,8 @@
     mat: "light",
     settings: { ...PRESETS.kunstarchiv },
     print: {
+      format: "free", // free | A5 | A4 | A3
+      orientation: "auto", // auto | portrait | landscape
       maxDim: 0,
       dpi: 300,
       borderMm: 0,
@@ -97,6 +106,13 @@
       stepWedge: false,
       showLabel: false,
       labelText: "",
+      tilingEnabled: false,
+      tileFormat: "A4", // A5 | A4 | A3
+      tileCols: 2,
+      tileRows: 2,
+      tileOverlapMm: 10,
+      tileMarks: true,
+      activeTile: -1, // -1 = Übersicht, 0..N-1 = Einzelkachel
     },
     embed: {
       active: IS_EMBED,
@@ -105,6 +121,7 @@
       relDir: urlParams.get("dir") || "",
       sourceTarget: null,
     },
+    deferredInstallPrompt: null,
     renderTimer: null,
     toastTimer: null,
   };
@@ -117,6 +134,17 @@
     btnSaveArchive: document.getElementById("btn-save-archive"),
     toast: document.getElementById("toast"),
 
+    btnInstallApp: document.getElementById("btn-install-app"),
+    footerInstallLink: document.getElementById("footer-install-link"),
+    installModalBackdrop: document.getElementById("install-modal-backdrop"),
+    btnCloseInstallModal: document.getElementById("btn-close-install-modal"),
+    btnDismissInstallModal: document.getElementById("btn-dismiss-install-modal"),
+    installNativeWrap: document.getElementById("install-native-wrap"),
+    btnTriggerNativeInstall: document.getElementById("btn-trigger-native-install"),
+    inpInstallLink: document.getElementById("inp-install-link"),
+    btnCopyInstallLink: document.getElementById("btn-copy-install-link"),
+    btnShareInstallLink: document.getElementById("btn-share-install-link"),
+
     uploadStage: document.getElementById("upload-stage"),
     dropzone: document.getElementById("dropzone"),
     fileInput: document.getElementById("file-input"),
@@ -126,6 +154,7 @@
     btnLoadSample: document.getElementById("btn-load-sample"),
 
     editorLayout: document.getElementById("editor-layout"),
+    tileNavBar: document.getElementById("tile-nav-bar"),
     stageViewport: document.getElementById("stage-viewport"),
     stageLoading: document.getElementById("stage-loading"),
     stageLoadingText: document.getElementById("stage-loading-text"),
@@ -176,6 +205,21 @@
 
     toneRow: document.getElementById("tone-row"),
 
+    formatBtnGroup: document.getElementById("format-btn-group"),
+    valFormatDims: document.getElementById("val-format-dims"),
+    orientWrap: document.getElementById("orient-wrap"),
+    orientBtnGroup: document.getElementById("orient-btn-group"),
+    valOrientLabel: document.getElementById("val-orient-label"),
+
+    chkTileEnabled: document.getElementById("chk-tile-enabled"),
+    tileOptions: document.getElementById("tile-options"),
+    tilePresetRow: document.getElementById("tile-preset-row"),
+    inpTileCols: document.getElementById("inp-tile-cols"),
+    inpTileRows: document.getElementById("inp-tile-rows"),
+    inpTileOverlap: document.getElementById("inp-tile-overlap"),
+    selTileFormat: document.getElementById("sel-tile-format"),
+    chkTileMarks: document.getElementById("chk-tile-marks"),
+
     selMaxDim: document.getElementById("sel-max-dim"),
     selDpi: document.getElementById("sel-dpi"),
     inpBorderMm: document.getElementById("inp-border-mm"),
@@ -187,6 +231,11 @@
     printSummary: document.getElementById("print-summary"),
 
     inpExportName: document.getElementById("inp-export-name"),
+    exportSingleBox: document.getElementById("export-single-box"),
+    exportTiledBox: document.getElementById("export-tiled-box"),
+    selExportFmt: document.getElementById("sel-export-fmt"),
+    btnDownloadZip: document.getElementById("btn-download-zip"),
+    btnDownloadActiveTile: document.getElementById("btn-download-active-tile"),
     btnDownloadPng: document.getElementById("btn-download-png"),
     btnDownloadTiff: document.getElementById("btn-download-tiff"),
     btnDownloadJpg: document.getElementById("btn-download-jpg"),
@@ -929,6 +978,614 @@
   }
 
   /* -------------------------------------------------------------------
+     DIN Sheet Formats (A5 / A4 / A3) & Multi-Foil Tiling Math
+     ------------------------------------------------------------------- */
+  function getSheetMm(format, orientation, refW, refH) {
+    const base = DIN_FORMATS[format] || DIN_FORMATS.A4;
+    const isLandscape =
+      orientation === "landscape"
+        ? true
+        : orientation === "portrait"
+          ? false
+          : refW > refH;
+    return isLandscape ? { w: base.h, h: base.w, isLandscape: true } : { w: base.w, h: base.h, isLandscape: false };
+  }
+
+  function tileCode(col, row) {
+    return `${ROW_LETTERS[row] || String(row + 1)}${col + 1}`;
+  }
+
+  function getTilePlan(imgW, imgH, printCfg) {
+    const cols = Math.max(1, Math.min(6, Math.round(Number(printCfg.tileCols) || 2)));
+    const rows = Math.max(1, Math.min(6, Math.round(Number(printCfg.tileRows) || 2)));
+    const fmt = DIN_FORMATS[printCfg.tileFormat] ? printCfg.tileFormat : "A4";
+    const dpi = Number(printCfg.dpi) || 300;
+    const pxPerMm = dpi / 25.4;
+
+    // Auto orientation matches single-tile aspect to the image aspect split across cols/rows
+    const cellAspectW = imgW / cols;
+    const cellAspectH = imgH / rows;
+    const sheetMm = getSheetMm(fmt, printCfg.orientation, cellAspectW, cellAspectH);
+
+    const marginMm = Math.max(
+      Math.max(0, Math.min(30, Number(printCfg.borderMm) || 0)),
+      printCfg.tileMarks ? 8 : 0
+    );
+    const footerExtraMm = printCfg.tileMarks || printCfg.stepWedge || printCfg.showLabel ? 7 : 0;
+    const printW = Math.max(40, sheetMm.w - marginMm * 2);
+    const printH = Math.max(40, sheetMm.h - marginMm * 2 - footerExtraMm);
+    const maxOverlap = Math.min(printW, printH) * 0.35;
+    const overlapMm = Math.max(0, Math.min(maxOverlap, Number(printCfg.tileOverlapMm) || 0));
+
+    const stepW = cols > 1 ? printW - overlapMm : printW;
+    const stepH = rows > 1 ? printH - overlapMm : printH;
+    const totalPrintW = printW + (cols - 1) * stepW;
+    const totalPrintH = printH + (rows - 1) * stepH;
+
+    // Fit entire artwork proportionally onto the assembled tile grid
+    const imgAspect = imgW / Math.max(1, imgH);
+    const gridAspect = totalPrintW / Math.max(1, totalPrintH);
+    let artWmm, artHmm;
+    if (imgAspect > gridAspect) {
+      artWmm = totalPrintW;
+      artHmm = totalPrintW / imgAspect;
+    } else {
+      artHmm = totalPrintH;
+      artWmm = totalPrintH * imgAspect;
+    }
+    const artOffsetXmm = (totalPrintW - artWmm) * 0.5;
+    const artOffsetYmm = (totalPrintH - artHmm) * 0.5;
+
+    const tiles = [];
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        tiles.push({
+          index: r * cols + c,
+          col: c,
+          row: r,
+          code: tileCode(c, r),
+          xMm: c * stepW,
+          yMm: r * stepH,
+          wMm: printW,
+          hMm: printH,
+        });
+      }
+    }
+
+    return {
+      format: fmt,
+      dpi,
+      pxPerMm,
+      cols,
+      rows,
+      count: cols * rows,
+      sheetWmm: sheetMm.w,
+      sheetHmm: sheetMm.h,
+      isLandscape: sheetMm.isLandscape,
+      marginMm,
+      footerExtraMm,
+      printW,
+      printH,
+      overlapMm,
+      stepW,
+      stepH,
+      totalPrintW,
+      totalPrintH,
+      artWmm,
+      artHmm,
+      artOffsetXmm,
+      artOffsetYmm,
+      tiles,
+    };
+  }
+
+  /**
+   * Composes a single physical DIN A5/A4/A3 sheet containing the fitted foil image,
+   * optional crop marks, 11-step UV wedge, and archival label.
+   */
+  function composeDinSheetCanvas(foilCanvas, printCfg, previewScale = 1) {
+    const dpi = Number(printCfg.dpi) || 300;
+    const pxPerMm = (dpi / 25.4) * previewScale;
+    const sheetMm = getSheetMm(printCfg.format, printCfg.orientation, foilCanvas.width, foilCanvas.height);
+
+    let outW = Math.max(1, Math.round(sheetMm.w * pxPerMm));
+    let outH = Math.max(1, Math.round(sheetMm.h * pxPerMm));
+    let effPxPerMm = pxPerMm;
+    if (Math.max(outW, outH) > MAX_EXPORT_HARD_CAP) {
+      const cap = MAX_EXPORT_HARD_CAP / Math.max(outW, outH);
+      outW = Math.round(outW * cap);
+      outH = Math.round(outH * cap);
+      effPxPerMm *= cap;
+    }
+
+    const out = document.createElement("canvas");
+    out.width = outW;
+    out.height = outH;
+    const ctx = out.getContext("2d");
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, outW, outH);
+
+    const hasMarks = printCfg.cropMarks || printCfg.stepWedge || printCfg.showLabel;
+    const borderMm = Math.max(Math.max(0, Number(printCfg.borderMm) || 0), hasMarks ? 8 : 0);
+    const footerMm = printCfg.stepWedge || printCfg.showLabel ? 7 : 0;
+    const borderPx = Math.round(borderMm * effPxPerMm);
+    const footerPx = Math.round(footerMm * effPxPerMm);
+
+    const availW = Math.max(10, outW - borderPx * 2);
+    const availH = Math.max(10, outH - borderPx * 2 - footerPx);
+    const s = Math.min(availW / foilCanvas.width, availH / foilCanvas.height);
+    const drawW = Math.max(1, Math.round(foilCanvas.width * s));
+    const drawH = Math.max(1, Math.round(foilCanvas.height * s));
+    const x0 = Math.round((outW - drawW) * 0.5);
+    const y0 = Math.round(borderPx + (availH - drawH) * 0.5);
+
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(foilCanvas, x0, y0, drawW, drawH);
+
+    // Optional crop marks around the image box
+    if (printCfg.cropMarks) {
+      const gap = Math.max(2, Math.round(1.5 * effPxPerMm));
+      const len = Math.max(6, Math.min(borderPx - gap - 2, Math.round(6 * effPxPerMm)));
+      if (len > 2) {
+        ctx.strokeStyle = "#111111";
+        ctx.lineWidth = Math.max(1, Math.round(0.2 * effPxPerMm));
+        ctx.beginPath();
+        // Top-left
+        ctx.moveTo(x0 - gap - len, y0); ctx.lineTo(x0 - gap, y0);
+        ctx.moveTo(x0, y0 - gap - len); ctx.lineTo(x0, y0 - gap);
+        // Top-right
+        ctx.moveTo(x0 + drawW + gap, y0); ctx.lineTo(x0 + drawW + gap + len, y0);
+        ctx.moveTo(x0 + drawW, y0 - gap - len); ctx.lineTo(x0 + drawW, y0 - gap);
+        // Bottom-left
+        ctx.moveTo(x0 - gap - len, y0 + drawH); ctx.lineTo(x0 - gap, y0 + drawH);
+        ctx.moveTo(x0, y0 + drawH + gap); ctx.lineTo(x0, y0 + drawH + gap + len);
+        // Bottom-right
+        ctx.moveTo(x0 + drawW + gap, y0 + drawH); ctx.lineTo(x0 + drawW + gap + len, y0 + drawH);
+        ctx.moveTo(x0 + drawW, y0 + drawH + gap); ctx.lineTo(x0 + drawW, y0 + drawH + gap + len);
+        ctx.stroke();
+      }
+    }
+
+    // Optional 11-step wedge & archival label inside footer band
+    const footerY = Math.min(outH - Math.round(4 * effPxPerMm), y0 + drawH + Math.round(2.2 * effPxPerMm));
+    const insetX = printCfg.cropMarks ? Math.round(3 * effPxPerMm) : 0;
+    const fW = Math.max(20, drawW - insetX * 2);
+    const wedgeH = Math.max(4, Math.round(3.6 * effPxPerMm));
+    const wedgeW = printCfg.stepWedge ? Math.round(fW * (printCfg.showLabel ? 0.5 : 0.68)) : 0;
+
+    if (printCfg.stepWedge && wedgeW > 10) {
+      const steps = 11;
+      const sw = wedgeW / steps;
+      ctx.strokeStyle = "#111111";
+      ctx.lineWidth = Math.max(0.75, 0.14 * effPxPerMm);
+      for (let i = 0; i < steps; i++) {
+        const val = Math.round((i / (steps - 1)) * 255);
+        ctx.fillStyle = `rgb(${val},${val},${val})`;
+        ctx.fillRect(x0 + insetX + i * sw, footerY, Math.ceil(sw), wedgeH);
+      }
+      ctx.strokeRect(x0 + insetX, footerY, wedgeW, wedgeH);
+    }
+
+    if (printCfg.showLabel) {
+      const txt = (printCfg.labelText || "").trim();
+      if (txt) {
+        const fontSize = Math.max(7, Math.round(2.5 * effPxPerMm));
+        const maxW = Math.max(30, fW - wedgeW - (printCfg.stepWedge ? Math.round(3 * effPxPerMm) : 0));
+        ctx.fillStyle = "#111111";
+        ctx.font = `${fontSize}px ui-monospace, Menlo, Consolas, monospace`;
+        ctx.textAlign = "right";
+        ctx.textBaseline = "middle";
+        ctx.fillText(txt, x0 + drawW - insetX, footerY + wedgeH * 0.5, maxW);
+      }
+    }
+
+    return {
+      canvas: out,
+      layout: {
+        dpi: Math.round(effPxPerMm * 25.4 / previewScale),
+        pxPerMm: effPxPerMm / previewScale,
+        totalW: Math.round(sheetMm.w * (dpi / 25.4)),
+        totalH: Math.round(sheetMm.h * (dpi / 25.4)),
+        sheetWmm: sheetMm.w,
+        sheetHmm: sheetMm.h,
+      },
+    };
+  }
+
+  /**
+   * Renders one single print-ready tile sheet (A5/A4/A3) with exact overlap seam,
+   * dashed cut/join lines, circular registration crosshairs, and tile identifier.
+   */
+  function renderTileCanvas(foilCanvas, plan, tileIndex, printCfg, previewScale = 1) {
+    const tile = plan.tiles[tileIndex];
+    if (!tile) return null;
+
+    let effPxPerMm = plan.pxPerMm * previewScale;
+    let outW = Math.max(1, Math.round(plan.sheetWmm * effPxPerMm));
+    let outH = Math.max(1, Math.round(plan.sheetHmm * effPxPerMm));
+    if (Math.max(outW, outH) > MAX_EXPORT_HARD_CAP) {
+      const cap = MAX_EXPORT_HARD_CAP / Math.max(outW, outH);
+      outW = Math.round(outW * cap);
+      outH = Math.round(outH * cap);
+      effPxPerMm *= cap;
+    }
+
+    const out = document.createElement("canvas");
+    out.width = outW;
+    out.height = outH;
+    const ctx = out.getContext("2d");
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, outW, outH);
+
+    const mx = plan.marginMm * effPxPerMm;
+    const my = plan.marginMm * effPxPerMm;
+    const pw = plan.printW * effPxPerMm;
+    const ph = plan.printH * effPxPerMm;
+
+    // Intersect tile printable area with the placed master artwork (in mm)
+    const artLeft = plan.artOffsetXmm;
+    const artTop = plan.artOffsetYmm;
+    const artRight = artLeft + plan.artWmm;
+    const artBottom = artTop + plan.artHmm;
+
+    const ix0 = Math.max(tile.xMm, artLeft);
+    const iy0 = Math.max(tile.yMm, artTop);
+    const ix1 = Math.min(tile.xMm + plan.printW, artRight);
+    const iy1 = Math.min(tile.yMm + plan.printH, artBottom);
+
+    if (ix1 > ix0 && iy1 > iy0) {
+      const srcX = ((ix0 - artLeft) / plan.artWmm) * foilCanvas.width;
+      const srcY = ((iy0 - artTop) / plan.artHmm) * foilCanvas.height;
+      const srcW = ((ix1 - ix0) / plan.artWmm) * foilCanvas.width;
+      const srcH = ((iy1 - iy0) / plan.artHmm) * foilCanvas.height;
+
+      const dstX = mx + (ix0 - tile.xMm) * effPxPerMm;
+      const dstY = my + (iy0 - tile.yMm) * effPxPerMm;
+      const dstW = (ix1 - ix0) * effPxPerMm;
+      const dstH = (iy1 - iy0) * effPxPerMm;
+
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(foilCanvas, srcX, srcY, srcW, srcH, dstX, dstY, dstW, dstH);
+    }
+
+    // Tile registration, overlap guides, and ID label
+    if (printCfg.tileMarks) {
+      const ov = plan.overlapMm * effPxPerMm;
+      const lw = Math.max(0.75, 0.2 * effPxPerMm);
+      ctx.save();
+      ctx.strokeStyle = "#111111";
+      ctx.lineWidth = lw;
+
+      // Subtle dashed border around printable area
+      ctx.setLineDash([Math.max(3, 2 * effPxPerMm), Math.max(3, 2 * effPxPerMm)]);
+      ctx.strokeRect(mx, my, pw, ph);
+
+      // Overlap join lines on shared edges
+      ctx.strokeStyle = "rgba(18, 63, 114, 0.78)";
+      ctx.lineWidth = Math.max(0.75, 0.18 * effPxPerMm);
+      if (tile.col > 0 && ov > 1) {
+        ctx.beginPath();
+        ctx.moveTo(mx + ov, my);
+        ctx.lineTo(mx + ov, my + ph);
+        ctx.stroke();
+      }
+      if (tile.col < plan.cols - 1 && ov > 1) {
+        ctx.beginPath();
+        ctx.moveTo(mx + pw - ov, my);
+        ctx.lineTo(mx + pw - ov, my + ph);
+        ctx.stroke();
+      }
+      if (tile.row > 0 && ov > 1) {
+        ctx.beginPath();
+        ctx.moveTo(mx, my + ov);
+        ctx.lineTo(mx + pw, my + ov);
+        ctx.stroke();
+      }
+      if (tile.row < plan.rows - 1 && ov > 1) {
+        ctx.beginPath();
+        ctx.moveTo(mx, my + ph - ov);
+        ctx.lineTo(mx + pw, my + ph - ov);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+
+      // Registration crosshairs centered on each overlap seam edge
+      const drawCross = (cx, cy) => {
+        const r = Math.max(3, 1.8 * effPxPerMm);
+        ctx.strokeStyle = "#111111";
+        ctx.lineWidth = Math.max(0.75, 0.18 * effPxPerMm);
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.moveTo(cx - r * 1.5, cy);
+        ctx.lineTo(cx + r * 1.5, cy);
+        ctx.moveTo(cx, cy - r * 1.5);
+        ctx.lineTo(cx, cy + r * 1.5);
+        ctx.stroke();
+      };
+      const halfOv = ov > 2 ? ov * 0.5 : 0;
+      if (tile.col > 0) drawCross(mx + halfOv, my + ph * 0.5);
+      if (tile.col < plan.cols - 1) drawCross(mx + pw - halfOv, my + ph * 0.5);
+      if (tile.row > 0) drawCross(mx + pw * 0.5, my + halfOv);
+      if (tile.row < plan.rows - 1) drawCross(mx + pw * 0.5, my + ph - halfOv);
+
+      // Discreet header text above printable frame
+      const fs = Math.max(7, Math.round(2.6 * effPxPerMm));
+      ctx.fillStyle = "#111111";
+      ctx.font = `bold ${fs}px ui-monospace, Menlo, Consolas, monospace`;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "bottom";
+      ctx.fillText(
+        `KACHEL ${tile.code} (${tile.col + 1}/${plan.cols} · ${tile.row + 1}/${plan.rows})`,
+        mx,
+        my - Math.max(2, 1.4 * effPxPerMm)
+      );
+      ctx.font = `${Math.max(6, Math.round(2.1 * effPxPerMm))}px ui-monospace, Menlo, Consolas, monospace`;
+      ctx.textAlign = "right";
+      ctx.fillText(
+        `${plan.format} · ${plan.overlapMm.toFixed(0)} mm Überlappung`,
+        mx + pw,
+        my - Math.max(2, 1.4 * effPxPerMm)
+      );
+      ctx.restore();
+    }
+
+    // Optional step wedge + Werk-ID in footer band
+    const footerY = my + ph + Math.max(3, 1.8 * effPxPerMm);
+    const wedgeH = Math.max(4, Math.round(3.4 * effPxPerMm));
+    const wedgeW = printCfg.stepWedge ? Math.round(pw * (printCfg.showLabel ? 0.48 : 0.65)) : 0;
+    if (printCfg.stepWedge && wedgeW > 12) {
+      const steps = 11;
+      const sw = wedgeW / steps;
+      ctx.strokeStyle = "#111111";
+      ctx.lineWidth = Math.max(0.75, 0.14 * effPxPerMm);
+      for (let i = 0; i < steps; i++) {
+        const val = Math.round((i / (steps - 1)) * 255);
+        ctx.fillStyle = `rgb(${val},${val},${val})`;
+        ctx.fillRect(mx + i * sw, footerY, Math.ceil(sw), wedgeH);
+      }
+      ctx.strokeRect(mx, footerY, wedgeW, wedgeH);
+    }
+    if (printCfg.showLabel) {
+      const txt = `${(printCfg.labelText || "").trim()} · ${tile.code}`.replace(/^ · /, "");
+      const fs = Math.max(7, Math.round(2.3 * effPxPerMm));
+      ctx.fillStyle = "#111111";
+      ctx.font = `${fs}px ui-monospace, Menlo, Consolas, monospace`;
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+      ctx.fillText(txt, mx + pw, footerY + wedgeH * 0.5, Math.max(30, pw - wedgeW - 8));
+    }
+
+    return {
+      canvas: out,
+      tile,
+      dpi: Math.round((effPxPerMm * 25.4) / previewScale),
+    };
+  }
+
+  /**
+   * Draws a Prussian-blue tile grid & overlap overlay onto the overview preview canvas.
+   */
+  function drawTileGridOverlay(targetCanvas, baseCanvas, plan) {
+    const pad = 28;
+    const scaleX = baseCanvas.width / Math.max(1, plan.artWmm);
+    const scaleY = baseCanvas.height / Math.max(1, plan.artHmm);
+    const gridW = Math.round(plan.totalPrintW * scaleX);
+    const gridH = Math.round(plan.totalPrintH * scaleY);
+    const artX = Math.round(plan.artOffsetXmm * scaleX) + pad;
+    const artY = Math.round(plan.artOffsetYmm * scaleY) + pad;
+
+    targetCanvas.width = gridW + pad * 2;
+    targetCanvas.height = gridH + pad * 2;
+    const ctx = targetCanvas.getContext("2d");
+
+    ctx.fillStyle = "#f4f7fb";
+    ctx.fillRect(0, 0, targetCanvas.width, targetCanvas.height);
+
+    // Draw assembled artwork inside the tile frame
+    ctx.drawImage(baseCanvas, artX, artY, baseCanvas.width, baseCanvas.height);
+
+    // Draw overlap seam zones in subtle translucent cyan-blue
+    ctx.fillStyle = "rgba(28, 91, 158, 0.20)";
+    for (let c = 1; c < plan.cols; c++) {
+      const ox = pad + plan.tiles[c].xMm * scaleX;
+      const ow = plan.overlapMm * scaleX;
+      ctx.fillRect(ox, pad, ow, gridH);
+    }
+    for (let r = 1; r < plan.rows; r++) {
+      const oy = pad + plan.tiles[r * plan.cols].yMm * scaleY;
+      const oh = plan.overlapMm * scaleY;
+      ctx.fillRect(pad, oy, gridW, oh);
+    }
+
+    // Draw dashed tile borders and crisp A1/A2/B1/B2 badges
+    const fontSize = Math.max(16, Math.round(Math.min(gridW / plan.cols, gridH / plan.rows) * 0.14));
+    ctx.font = `bold ${fontSize}px ui-monospace, Menlo, Consolas, monospace`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+
+    for (const tile of plan.tiles) {
+      const tx = pad + tile.xMm * scaleX;
+      const ty = pad + tile.yMm * scaleY;
+      const tw = tile.wMm * scaleX;
+      const th = tile.hMm * scaleY;
+
+      ctx.save();
+      ctx.strokeStyle = "#123f72";
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([8, 5]);
+      ctx.strokeRect(tx, ty, tw, th);
+      ctx.restore();
+
+      // Badge centered inside each tile
+      const cx = tx + tw * 0.5;
+      const cy = ty + th * 0.5;
+      const bw = fontSize * 2.1;
+      const bh = fontSize * 1.45;
+      ctx.fillStyle = "rgba(12, 43, 80, 0.86)";
+      ctx.fillRect(cx - bw / 2, cy - bh / 2, bw, bh);
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(cx - bw / 2, cy - bh / 2, bw, bh);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillText(tile.code, cx, cy + 1);
+    }
+  }
+
+  /**
+   * Builds a clean printable Prussian-blue & white assembly map PNG included in tile ZIPs.
+   */
+  function buildAssemblyPlanCanvas(plan, stem) {
+    const w = 1200;
+    const h = 920;
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext("2d");
+
+    ctx.fillStyle = "#f4f7fb";
+    ctx.fillRect(0, 0, w, h);
+
+    // Header bar
+    ctx.fillStyle = "#0c2b50";
+    ctx.fillRect(0, 0, w, 108);
+    ctx.fillStyle = "#ffffff";
+    ctx.font = 'bold 34px Georgia, "Times New Roman", serif';
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText("Cyanotypie-Folien · Klebeplan", 44, 42);
+    ctx.fillStyle = "#cfe1f5";
+    ctx.font = "18px ui-monospace, Menlo, Consolas, monospace";
+    ctx.fillText(
+      `${stem} · ${plan.count} × DIN ${plan.format} (${plan.cols}×${plan.rows}) · ${plan.overlapMm.toFixed(0)} mm Überlappung`,
+      44,
+      78
+    );
+
+    // Schematic grid area
+    const boxX = 80;
+    const boxY = 152;
+    const boxW = w - 160;
+    const boxH = 560;
+    const s = Math.min(boxW / plan.totalPrintW, boxH / plan.totalPrintH);
+    const drawW = plan.totalPrintW * s;
+    const drawH = plan.totalPrintH * s;
+    const ox = boxX + (boxW - drawW) * 0.5;
+    const oy = boxY + (boxH - drawH) * 0.5;
+
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(ox, oy, drawW, drawH);
+
+    // Art footprint
+    ctx.fillStyle = "#e8f0f9";
+    ctx.fillRect(
+      ox + plan.artOffsetXmm * s,
+      oy + plan.artOffsetYmm * s,
+      plan.artWmm * s,
+      plan.artHmm * s
+    );
+
+    // Overlap bands
+    ctx.fillStyle = "rgba(28, 91, 158, 0.22)";
+    for (let col = 1; col < plan.cols; col++) {
+      ctx.fillRect(ox + plan.tiles[col].xMm * s, oy, plan.overlapMm * s, drawH);
+    }
+    for (let row = 1; row < plan.rows; row++) {
+      ctx.fillRect(ox, oy + plan.tiles[row * plan.cols].yMm * s, drawW, plan.overlapMm * s);
+    }
+
+    // Tile borders & labels
+    for (const tile of plan.tiles) {
+      const tx = ox + tile.xMm * s;
+      const ty = oy + tile.yMm * s;
+      const tw = tile.wMm * s;
+      const th = tile.hMm * s;
+      ctx.strokeStyle = "#123f72";
+      ctx.lineWidth = 3;
+      ctx.strokeRect(tx, ty, tw, th);
+
+      ctx.fillStyle = "#081e38";
+      ctx.font = `bold ${Math.max(20, Math.min(44, Math.round(Math.min(tw, th) * 0.28)))}px ui-monospace, Menlo, Consolas, monospace`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(tile.code, tx + tw * 0.5, ty + th * 0.5);
+    }
+
+    // Footer specs & assembly tips
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(44, 748, w - 88, 130);
+    ctx.strokeStyle = "#c5d7ec";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(44, 748, w - 88, 130);
+
+    ctx.fillStyle = "#0c2b50";
+    ctx.font = "bold 18px ui-monospace, Menlo, Consolas, monospace";
+    ctx.textAlign = "left";
+    ctx.fillText(
+      `Gesamtmotiv: ${(plan.artWmm / 10).toFixed(1)} × ${(plan.artHmm / 10).toFixed(1)} cm  |  Einzelfolie: ${plan.sheetWmm} × ${plan.sheetHmm} mm (${plan.dpi} DPI)`,
+      68,
+      782
+    );
+    ctx.fillStyle = "#405c7c";
+    ctx.font = "16px system-ui, -apple-system, sans-serif";
+    ctx.fillText(
+      "1. Alle Folien in 100 % Originalgrösse (ohne «An Seite anpassen») auf Transparentfolie drucken.",
+      68,
+      816
+    );
+    ctx.fillText(
+      "2. Kacheln auf einem Leuchttisch anhand der Passkreuze (+) in der Überlappungszone exakt deckungsgleich ausrichten.",
+      68,
+      844
+    );
+
+    return c;
+  }
+
+  function renderTileNavBar(plan) {
+    if (!state.print.tilingEnabled || !plan) {
+      els.tileNavBar.hidden = true;
+      els.tileNavBar.textContent = "";
+      return;
+    }
+
+    if (state.print.activeTile >= plan.count) {
+      state.print.activeTile = -1;
+    }
+
+    els.tileNavBar.hidden = false;
+    els.tileNavBar.textContent = "";
+
+    const lbl = document.createElement("span");
+    lbl.className = "tile-nav-label";
+    lbl.textContent = `Kacheln (${plan.format}):`;
+    els.tileNavBar.appendChild(lbl);
+
+    const ovBtn = document.createElement("button");
+    ovBtn.type = "button";
+    ovBtn.className = `tile-chip${state.print.activeTile === -1 ? " is-active" : ""}`;
+    ovBtn.textContent = "Übersicht";
+    ovBtn.addEventListener("click", () => {
+      state.print.activeTile = -1;
+      renderPreview();
+    });
+    els.tileNavBar.appendChild(ovBtn);
+
+    for (const tile of plan.tiles) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = `tile-chip${state.print.activeTile === tile.index ? " is-active" : ""}`;
+      b.textContent = tile.code;
+      b.addEventListener("click", () => {
+        state.print.activeTile = tile.index;
+        renderPreview();
+      });
+      els.tileNavBar.appendChild(b);
+    }
+  }
+
+  /* -------------------------------------------------------------------
      Preview Rendering
      ------------------------------------------------------------------- */
   function scheduleRender() {
@@ -958,20 +1615,51 @@
     const mainCanvas = els.previewCanvas;
     const compareCanvas = els.compareCanvas;
 
+    const { w: targetW, h: targetH } = getTargetExportSize();
+    const plan = state.print.tilingEnabled
+      ? getTilePlan(targetW || width, targetH || height, state.print)
+      : null;
+    renderTileNavBar(plan);
+
     if (state.viewMode === "foil") {
-      const sheet = composeSheetCanvas(foilCanvas, state.print);
-      mainCanvas.width = sheet.canvas.width;
-      mainCanvas.height = sheet.canvas.height;
-      mainCanvas.getContext("2d").drawImage(sheet.canvas, 0, 0);
+      if (state.print.tilingEnabled && plan) {
+        if (state.print.activeTile >= 0 && state.print.activeTile < plan.count) {
+          // Single print-ready tile preview (scaled down for snappy UI)
+          const previewScale = Math.min(1, 1100 / (Math.max(plan.sheetWmm, plan.sheetHmm) * plan.pxPerMm));
+          const rendered = renderTileCanvas(foilCanvas, plan, state.print.activeTile, state.print, previewScale);
+          mainCanvas.width = rendered.canvas.width;
+          mainCanvas.height = rendered.canvas.height;
+          mainCanvas.getContext("2d").drawImage(rendered.canvas, 0, 0);
+        } else {
+          drawTileGridOverlay(mainCanvas, foilCanvas, plan);
+        }
+      } else if (state.print.format !== "free") {
+        const sheetMm = getSheetMm(state.print.format, state.print.orientation, foilCanvas.width, foilCanvas.height);
+        const rawMax = Math.max(sheetMm.w, sheetMm.h) * (state.print.dpi / 25.4);
+        const previewScale = Math.min(1, 1100 / Math.max(1, rawMax));
+        const sheet = composeDinSheetCanvas(foilCanvas, state.print, previewScale);
+        mainCanvas.width = sheet.canvas.width;
+        mainCanvas.height = sheet.canvas.height;
+        mainCanvas.getContext("2d").drawImage(sheet.canvas, 0, 0);
+      } else {
+        const sheet = composeSheetCanvas(foilCanvas, state.print);
+        mainCanvas.width = sheet.canvas.width;
+        mainCanvas.height = sheet.canvas.height;
+        mainCanvas.getContext("2d").drawImage(sheet.canvas, 0, 0);
+      }
       setCompareVisible(false);
     } else if (state.viewMode === "cyano") {
       const cyanoCanvas = document.createElement("canvas");
       cyanoCanvas.width = width;
       cyanoCanvas.height = height;
       cyanoCanvas.getContext("2d").putImageData(cyanoImgData, 0, 0);
-      mainCanvas.width = width;
-      mainCanvas.height = height;
-      mainCanvas.getContext("2d").drawImage(cyanoCanvas, 0, 0);
+      if (state.print.tilingEnabled && plan && state.print.activeTile === -1) {
+        drawTileGridOverlay(mainCanvas, cyanoCanvas, plan);
+      } else {
+        mainCanvas.width = width;
+        mainCanvas.height = height;
+        mainCanvas.getContext("2d").drawImage(cyanoCanvas, 0, 0);
+      }
       setCompareVisible(false);
     } else if (state.viewMode === "original") {
       mainCanvas.width = width;
@@ -990,7 +1678,7 @@
       updateCompareClip();
     }
 
-    updateMetadataBar();
+    updateMetadataBar(plan);
   }
 
   function setCompareVisible(show) {
@@ -1022,15 +1710,9 @@
     return { w, h };
   }
 
-  function updateMetadataBar() {
+  function updateMetadataBar(tilePlan = null) {
     const { w, h } = getTargetExportSize();
-    const layout = computeSheetLayout(w, h, state.print);
-    const mmW = (layout.totalW / layout.pxPerMm).toFixed(0);
-    const mmH = (layout.totalH / layout.pxPerMm).toFixed(0);
-
     els.statusFilename.textContent = state.sourceName || "—";
-    els.statusDimensions.textContent = `${layout.totalW} × ${layout.totalH} px`;
-    els.statusPrintSize.textContent = `${mmW} × ${mmH} mm @ ${layout.dpi} DPI`;
     els.statusBitdepth.textContent = state.sourceBitDepth;
 
     const orientFlags = [];
@@ -1040,6 +1722,44 @@
     if (state.settings.mirrorY) orientFlags.push("gespiegelt ↕");
     els.statusOrientation.textContent = orientFlags.join(" · ");
 
+    if (state.print.tilingEnabled) {
+      const plan = tilePlan || getTilePlan(Math.max(1, w), Math.max(1, h), state.print);
+      const tilePxW = Math.round(plan.sheetWmm * plan.pxPerMm);
+      const tilePxH = Math.round(plan.sheetHmm * plan.pxPerMm);
+      const activeIdx = state.print.activeTile >= 0 ? state.print.activeTile : 0;
+      const activeCode = plan.tiles[activeIdx]?.code || "A1";
+
+      els.valFormatDims.textContent = `${plan.count}× ${plan.format}`;
+      els.statusDimensions.textContent = `${tilePxW} × ${tilePxH} px / Kachel`;
+      els.statusPrintSize.textContent = `${(plan.artWmm / 10).toFixed(1)} × ${(plan.artHmm / 10).toFixed(1)} cm gesamt`;
+      els.printSummary.textContent =
+        `Gesamtmotiv: ${(plan.artWmm / 10).toFixed(1)} × ${(plan.artHmm / 10).toFixed(1)} cm auf ` +
+        `${plan.count} × DIN ${plan.format} (${plan.cols}×${plan.rows}, ${plan.overlapMm.toFixed(0)} mm Überlappung) · ${plan.dpi} DPI`;
+      els.btnDownloadZip.textContent = `↓ Alle ${plan.count} Kacheln (ZIP)`;
+      els.btnDownloadActiveTile.textContent = `↓ Kachel ${activeCode} herunterladen`;
+      return;
+    }
+
+    if (state.print.format !== "free") {
+      const sheetMm = getSheetMm(state.print.format, state.print.orientation, w, h);
+      const pxPerMm = (Number(state.print.dpi) || 300) / 25.4;
+      const sw = Math.round(sheetMm.w * pxPerMm);
+      const sh = Math.round(sheetMm.h * pxPerMm);
+      els.valFormatDims.textContent = `${sheetMm.w}×${sheetMm.h} mm`;
+      els.statusDimensions.textContent = `${sw} × ${sh} px`;
+      els.statusPrintSize.textContent = `DIN ${state.print.format} (${sheetMm.w}×${sheetMm.h} mm) @ ${state.print.dpi} DPI`;
+      els.printSummary.textContent =
+        `Feste Folie: DIN ${state.print.format} ${sheetMm.isLandscape ? "Quer" : "Hoch"} (${sheetMm.w} × ${sheetMm.h} mm) · ${state.print.dpi} DPI`;
+      return;
+    }
+
+    els.valFormatDims.textContent = "Frei";
+    const layout = computeSheetLayout(w, h, state.print);
+    const mmW = (layout.totalW / layout.pxPerMm).toFixed(0);
+    const mmH = (layout.totalH / layout.pxPerMm).toFixed(0);
+    els.statusDimensions.textContent = `${layout.totalW} × ${layout.totalH} px`;
+    els.statusPrintSize.textContent = `${mmW} × ${mmH} mm @ ${layout.dpi} DPI`;
+
     const imgMmW = (w / layout.pxPerMm).toFixed(1);
     const imgMmH = (h / layout.pxPerMm).toFixed(1);
     let fitHint = "Freies Format";
@@ -1048,16 +1768,16 @@
     if (minMm <= 148 && maxMm <= 210) fitHint = "Passt auf DIN A5";
     else if (minMm <= 210 && maxMm <= 297) fitHint = "Passt auf DIN A4";
     else if (minMm <= 297 && maxMm <= 420) fitHint = "Passt auf DIN A3";
-    else fitHint = "Über DIN A3 (skalieren oder DPI anpassen)";
+    else fitHint = "Über DIN A3 (Kacheln aktivieren!)";
 
     els.printSummary.textContent =
       `Motiv: ${imgMmW} × ${imgMmH} mm · Bogen: ${mmW} × ${mmH} mm · ${fitHint}`;
   }
 
   /* -------------------------------------------------------------------
-     Full-Resolution Export (PNG / JPEG / 8-Bit Grayscale TIFF)
+     Full-Resolution Export (PNG / JPEG / 8-Bit Grayscale TIFF / Tile ZIP)
      ------------------------------------------------------------------- */
-  async function renderFullResFoilCanvas() {
+  async function renderFullResFoilOnly() {
     if (!state.sourceCanvas) throw new Error("Kein Bild geladen.");
     const maxDim = Number(state.print.maxDim) || 0;
     const oriented = document.createElement("canvas");
@@ -1070,15 +1790,19 @@
     foilCanvas.width = width;
     foilCanvas.height = height;
     foilCanvas.getContext("2d").putImageData(foilToImageData(foil, width, height, false), 0, 0);
+    return foilCanvas;
+  }
 
+  async function renderFullResFoilCanvas() {
+    const foilCanvas = await renderFullResFoilOnly();
+    if (state.print.format !== "free" && !state.print.tilingEnabled) {
+      return composeDinSheetCanvas(foilCanvas, state.print, 1);
+    }
     const sheet = composeSheetCanvas(foilCanvas, state.print);
     return { canvas: sheet.canvas, layout: sheet.layout };
   }
 
-  async function buildExportBlob(format) {
-    const { canvas, layout } = await renderFullResFoilCanvas();
-    const stem = sanitizeStem(els.inpExportName.value || `negativ_${state.sourceStem}`);
-
+  async function encodeCanvasToFormat(canvas, format, dpi, stem) {
     if (format === "tiff") {
       const ctx = canvas.getContext("2d", { willReadFrequently: true });
       const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
@@ -1086,7 +1810,7 @@
       for (let p = 0, i = 0; p < gray.length; p++, i += 4) {
         gray[p] = data[i];
       }
-      const blob = window.CyanoExport.encodeGrayscaleTiff(gray, canvas.width, canvas.height, layout.dpi);
+      const blob = window.CyanoExport.encodeGrayscaleTiff(gray, canvas.width, canvas.height, dpi);
       return { blob, filename: `${stem}.tif`, mimeType: "image/tiff" };
     }
 
@@ -1098,11 +1822,16 @@
       return { blob, filename: `${stem}.jpg`, mimeType: "image/jpeg" };
     }
 
-    // Default: lossless PNG with injected pHYs DPI chunk
     const rawPng = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
     if (!rawPng) throw new Error("PNG-Export fehlgeschlagen.");
-    const blob = await window.CyanoExport.setPngDpi(rawPng, layout.dpi);
+    const blob = await window.CyanoExport.setPngDpi(rawPng, dpi);
     return { blob, filename: `${stem}.png`, mimeType: "image/png" };
+  }
+
+  async function buildExportBlob(format) {
+    const { canvas, layout } = await renderFullResFoilCanvas();
+    const stem = sanitizeStem(els.inpExportName.value || `negativ_${state.sourceStem}`);
+    return encodeCanvasToFormat(canvas, format, layout.dpi, stem);
   }
 
   function triggerDownload(blob, filename) {
@@ -1126,6 +1855,70 @@
       showToast(`Heruntergeladen: ${filename} (${mb} MB)`);
     } catch (err) {
       showToast(`Export fehlgeschlagen: ${err.message}`, true, 5000);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleExportActiveTile() {
+    if (!state.sourceCanvas) return;
+    const format = els.selExportFmt.value || "png";
+    const stem = sanitizeStem(els.inpExportName.value || `negativ_${state.sourceStem}`);
+    setLoading(true, "Einzelkachel wird in voller Auflösung erzeugt…");
+    try {
+      const foilCanvas = await renderFullResFoilOnly();
+      const plan = getTilePlan(foilCanvas.width, foilCanvas.height, state.print);
+      const idx = state.print.activeTile >= 0 && state.print.activeTile < plan.count ? state.print.activeTile : 0;
+      const rendered = renderTileCanvas(foilCanvas, plan, idx, state.print, 1);
+      const tileStem = `${stem}_${rendered.tile.code}_${plan.format}`;
+      const { blob, filename } = await encodeCanvasToFormat(rendered.canvas, format, rendered.dpi, tileStem);
+      triggerDownload(blob, filename);
+      const mb = (blob.size / (1024 * 1024)).toFixed(2);
+      showToast(`Heruntergeladen: ${filename} (${mb} MB)`);
+    } catch (err) {
+      showToast(`Kachel-Export fehlgeschlagen: ${err.message}`, true, 5000);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleExportTileZip() {
+    if (!state.sourceCanvas) return;
+    const format = els.selExportFmt.value || "png";
+    const stem = sanitizeStem(els.inpExportName.value || `negativ_${state.sourceStem}`);
+    setLoading(true, "Kacheln und Klebeplan werden gepackt…");
+    try {
+      const foilCanvas = await renderFullResFoilOnly();
+      const plan = getTilePlan(foilCanvas.width, foilCanvas.height, state.print);
+      const zipEntries = [];
+
+      // 1. Assembly map (Klebeplan)
+      const planCanvas = buildAssemblyPlanCanvas(plan, stem);
+      const planPng = await new Promise((resolve) => planCanvas.toBlob(resolve, "image/png"));
+      zipEntries.push({
+        name: `00_KLEBEPLAN_${stem}.png`,
+        data: await planPng.arrayBuffer(),
+      });
+
+      // 2. Every tile sheet at exact print DPI
+      for (const tile of plan.tiles) {
+        setLoading(true, `Erzeuge Kachel ${tile.code} (${tile.index + 1}/${plan.count})…`);
+        const rendered = renderTileCanvas(foilCanvas, plan, tile.index, state.print, 1);
+        const tileStem = `${stem}_${tile.code}_${plan.format}`;
+        const { blob, filename } = await encodeCanvasToFormat(rendered.canvas, format, rendered.dpi, tileStem);
+        zipEntries.push({
+          name: filename,
+          data: await blob.arrayBuffer(),
+        });
+      }
+
+      const zipBlob = window.CyanoExport.createZipBlob(zipEntries);
+      const zipName = `${stem}_kacheln_${plan.format}_${plan.cols}x${plan.rows}.zip`;
+      triggerDownload(zipBlob, zipName);
+      const mb = (zipBlob.size / (1024 * 1024)).toFixed(2);
+      showToast(`ZIP gespeichert: ${zipName} (${plan.count} Folien + Klebeplan, ${mb} MB)`);
+    } catch (err) {
+      showToast(`ZIP-Export fehlgeschlagen: ${err.message}`, true, 5000);
     } finally {
       setLoading(false);
     }
@@ -1455,10 +2248,115 @@
       });
     });
 
-    // Print & sheet controls
+    // Print format (Frei / A5 / A4 / A3), orientation & tiling controls
+    function syncPrintControlsUI() {
+      const p = state.print;
+      els.formatBtnGroup.querySelectorAll("button[data-format]").forEach((btn) => {
+        const active = !p.tilingEnabled && btn.dataset.format === p.format;
+        btn.classList.toggle("is-active", active);
+        btn.setAttribute("aria-pressed", String(active));
+      });
+      els.orientWrap.hidden = p.format === "free" && !p.tilingEnabled;
+      els.orientBtnGroup.querySelectorAll("button[data-orient]").forEach((btn) => {
+        const active = btn.dataset.orient === p.orientation;
+        btn.classList.toggle("is-active", active);
+        btn.setAttribute("aria-pressed", String(active));
+      });
+      const orientNames = { auto: "Auto", portrait: "Hoch", landscape: "Quer" };
+      els.valOrientLabel.textContent = orientNames[p.orientation] || "Auto";
+
+      els.chkTileEnabled.checked = p.tilingEnabled;
+      els.tileOptions.hidden = !p.tilingEnabled;
+      els.selTileFormat.value = p.tileFormat;
+      els.inpTileCols.value = String(p.tileCols);
+      els.inpTileRows.value = String(p.tileRows);
+      els.inpTileOverlap.value = String(p.tileOverlapMm);
+      els.chkTileMarks.checked = p.tileMarks;
+
+      const curGrid = `${p.tileCols}x${p.tileRows}`;
+      els.tilePresetRow.querySelectorAll(".tile-chip").forEach((chip) => {
+        chip.classList.toggle("is-active", chip.dataset.grid === curGrid);
+      });
+
+      els.exportSingleBox.hidden = p.tilingEnabled;
+      els.exportTiledBox.hidden = !p.tilingEnabled;
+    }
+
+    els.formatBtnGroup.querySelectorAll("button[data-format]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const fmt = btn.dataset.format;
+        state.print.format = fmt;
+        if (fmt !== "free") {
+          state.print.tileFormat = fmt;
+        }
+        state.print.tilingEnabled = false;
+        state.print.activeTile = -1;
+        syncPrintControlsUI();
+        renderPreview();
+      });
+    });
+
+    els.orientBtnGroup.querySelectorAll("button[data-orient]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.print.orientation = btn.dataset.orient;
+        syncPrintControlsUI();
+        renderPreview();
+      });
+    });
+
+    els.chkTileEnabled.addEventListener("change", () => {
+      state.print.tilingEnabled = els.chkTileEnabled.checked;
+      if (state.print.tilingEnabled) {
+        if (DIN_FORMATS[state.print.format]) {
+          state.print.tileFormat = state.print.format;
+        }
+        state.print.activeTile = -1;
+      }
+      syncPrintControlsUI();
+      renderPreview();
+    });
+
+    els.tilePresetRow.querySelectorAll(".tile-chip").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        const [c, r] = chip.dataset.grid.split("x").map(Number);
+        state.print.tileCols = c;
+        state.print.tileRows = r;
+        state.print.activeTile = -1;
+        syncPrintControlsUI();
+        renderPreview();
+      });
+    });
+
+    els.inpTileCols.addEventListener("input", () => {
+      state.print.tileCols = Math.max(1, Math.min(6, Math.round(Number(els.inpTileCols.value) || 1)));
+      state.print.activeTile = -1;
+      syncPrintControlsUI();
+      scheduleRender();
+    });
+    els.inpTileRows.addEventListener("input", () => {
+      state.print.tileRows = Math.max(1, Math.min(6, Math.round(Number(els.inpTileRows.value) || 1)));
+      state.print.activeTile = -1;
+      syncPrintControlsUI();
+      scheduleRender();
+    });
+    els.inpTileOverlap.addEventListener("input", () => {
+      state.print.tileOverlapMm = Math.max(0, Math.min(30, Number(els.inpTileOverlap.value) || 0));
+      scheduleRender();
+    });
+    els.selTileFormat.addEventListener("change", () => {
+      state.print.tileFormat = els.selTileFormat.value;
+      state.print.format = els.selTileFormat.value;
+      syncPrintControlsUI();
+      renderPreview();
+    });
+    els.chkTileMarks.addEventListener("change", () => {
+      state.print.tileMarks = els.chkTileMarks.checked;
+      renderPreview();
+    });
+
     els.selMaxDim.addEventListener("change", () => {
       state.print.maxDim = Number(els.selMaxDim.value) || 0;
-      updateMetadataBar();
+      scheduleRender();
     });
     els.selDpi.addEventListener("change", () => {
       state.print.dpi = Number(els.selDpi.value) || 300;
@@ -1490,7 +2388,108 @@
     els.btnDownloadPng.addEventListener("click", () => handleExport("png"));
     els.btnDownloadTiff.addEventListener("click", () => handleExport("tiff"));
     els.btnDownloadJpg.addEventListener("click", () => handleExport("jpg"));
+    els.btnDownloadZip.addEventListener("click", handleExportTileZip);
+    els.btnDownloadActiveTile.addEventListener("click", handleExportActiveTile);
     els.btnSaveArchive.addEventListener("click", saveToKunstArchiv);
+
+    syncPrintControlsUI();
+  }
+
+  /* -------------------------------------------------------------------
+     Mobile PWA Installation & Shareable Install Link (?install=1)
+     ------------------------------------------------------------------- */
+  function initMobileInstall() {
+    if (state.embed.active) {
+      els.btnInstallApp.hidden = true;
+      return;
+    }
+
+    const installUrl = `${window.location.origin}${window.location.pathname}?install=1`;
+    if (els.inpInstallLink) {
+      els.inpInstallLink.value = installUrl;
+    }
+
+    const isStandalone =
+      window.matchMedia?.("(display-mode: standalone)").matches ||
+      window.navigator.standalone === true;
+    if (isStandalone) {
+      els.btnInstallApp.hidden = true;
+      if (els.footerInstallLink) els.footerInstallLink.hidden = true;
+    }
+
+    function openInstallModal() {
+      els.installNativeWrap.hidden = !state.deferredInstallPrompt;
+      els.btnShareInstallLink.hidden = typeof navigator.share !== "function";
+      els.installModalBackdrop.hidden = false;
+    }
+
+    function closeInstallModal() {
+      els.installModalBackdrop.hidden = true;
+    }
+
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      state.deferredInstallPrompt = e;
+      els.installNativeWrap.hidden = false;
+    });
+
+    window.addEventListener("appinstalled", () => {
+      state.deferredInstallPrompt = null;
+      els.btnInstallApp.hidden = true;
+      if (els.footerInstallLink) els.footerInstallLink.hidden = true;
+      closeInstallModal();
+      showToast("Cyanotypie-Editor wurde installiert!");
+    });
+
+    els.btnInstallApp.addEventListener("click", openInstallModal);
+    if (els.footerInstallLink) {
+      els.footerInstallLink.addEventListener("click", (e) => {
+        e.preventDefault();
+        openInstallModal();
+      });
+    }
+    els.btnCloseInstallModal.addEventListener("click", closeInstallModal);
+    els.btnDismissInstallModal.addEventListener("click", closeInstallModal);
+    els.installModalBackdrop.addEventListener("click", (e) => {
+      if (e.target === els.installModalBackdrop) closeInstallModal();
+    });
+
+    els.btnTriggerNativeInstall.addEventListener("click", async () => {
+      if (!state.deferredInstallPrompt) return;
+      state.deferredInstallPrompt.prompt();
+      await state.deferredInstallPrompt.userChoice.catch(() => {});
+      state.deferredInstallPrompt = null;
+      els.installNativeWrap.hidden = true;
+    });
+
+    els.btnCopyInstallLink.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(els.inpInstallLink.value);
+        showToast("Installations-Link kopiert!");
+      } catch {
+        els.inpInstallLink.select();
+        document.execCommand("copy");
+        showToast("Installations-Link kopiert!");
+      }
+    });
+
+    els.btnShareInstallLink.addEventListener("click", async () => {
+      if (typeof navigator.share !== "function") return;
+      try {
+        await navigator.share({
+          title: "Cyanotypie-Editor",
+          text: "Installiere den Cyanotypie-Editor direkt auf deinem Handy (100 % lokal, A5/A4/A3 & Kacheln).",
+          url: els.inpInstallLink.value,
+        });
+      } catch {
+        // User canceled share sheet
+      }
+    });
+
+    // Open guide automatically when visiting via ?install=1 deep link
+    if (urlParams.get("install") === "1" && !isStandalone) {
+      openInstallModal();
+    }
   }
 
   /* -------------------------------------------------------------------
@@ -1504,6 +2503,7 @@
 
   bindEvents();
   syncControlsToUI();
+  initMobileInstall();
   initEmbedBridge();
   registerServiceWorker();
 })();
