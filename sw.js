@@ -1,5 +1,5 @@
 /* Cyanotypie-Editor Service Worker — Offline-PWA (nur statische App-Assets) */
-const CACHE_NAME = "cyanotypie-editor-v2";
+const CACHE_NAME = "cyanotypie-editor-v3";
 const PRECACHE_ASSETS = [
   "./",
   "./index.html",
