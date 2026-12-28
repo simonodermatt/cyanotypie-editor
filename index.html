@@ -441,8 +441,8 @@
 
                 <div class="field-grid-2">
                   <label class="input-field">
-                    <span>Überlappung (mm)</span>
-                    <input type="number" id="inp-tile-overlap" min="0" max="30" step="1" value="10" />
+                    <span>Überlappung / Abstand (mm)</span>
+                    <input type="number" id="inp-tile-overlap" min="-50" max="30" step="1" value="10" title="Positiv = Überlappung zum Kleben · Negativ = Abstand / Fuge (Ausschnitt fehlt)" />
                   </label>
                   <label class="input-field">
                     <span>Einzelfolie-Format</span>
@@ -453,6 +453,9 @@
                     </select>
                   </label>
                 </div>
+                <p class="export-hint export-hint-tight">
+                  Positiv (z. B. <code>10</code>) = Überlappung zum Kleben · Negativ (z. B. <code>-10</code>) = Abstand/Fuge (Zwischenraum wird ausgespart).
+                </p>
 
                 <label class="check-row">
                   <input type="checkbox" id="chk-tile-marks" checked />

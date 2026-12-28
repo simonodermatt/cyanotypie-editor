@@ -995,6 +995,13 @@
     return `${ROW_LETTERS[row] || String(row + 1)}${col + 1}`;
   }
 
+  function formatOverlapLabel(overlapMm) {
+    const val = Math.round(overlapMm);
+    if (val > 0) return `${val} mm Überlappung`;
+    if (val < 0) return `${Math.abs(val)} mm Abstand (Fuge)`;
+    return "Kante an Kante (0 mm)";
+  }
+
   function getTilePlan(imgW, imgH, printCfg) {
     const cols = Math.max(1, Math.min(6, Math.round(Number(printCfg.tileCols) || 2)));
     const rows = Math.max(1, Math.min(6, Math.round(Number(printCfg.tileRows) || 2)));
@@ -1015,8 +1022,9 @@
     const printW = Math.max(40, sheetMm.w - marginMm * 2);
     const printH = Math.max(40, sheetMm.h - marginMm * 2 - footerExtraMm);
     const maxOverlap = Math.min(printW, printH) * 0.35;
-    const overlapMm = Math.max(0, Math.min(maxOverlap, Number(printCfg.tileOverlapMm) || 0));
+    const overlapMm = Math.max(-50, Math.min(maxOverlap, Number(printCfg.tileOverlapMm) || 0));
 
+    // Positive overlapMm -> tiles overlap; negative overlapMm -> gap/cutout strip between tiles
     const stepW = cols > 1 ? printW - overlapMm : printW;
     const stepH = rows > 1 ? printH - overlapMm : printH;
     const totalPrintW = printW + (cols - 1) * stepW;
@@ -1291,24 +1299,26 @@
       }
       ctx.setLineDash([]);
 
-      // Registration crosshairs centered on each overlap seam edge
-      const drawCross = (cx, cy) => {
-        const r = Math.max(3, 1.8 * effPxPerMm);
-        ctx.strokeStyle = "#111111";
-        ctx.lineWidth = Math.max(0.75, 0.18 * effPxPerMm);
-        ctx.beginPath();
-        ctx.arc(cx, cy, r, 0, Math.PI * 2);
-        ctx.moveTo(cx - r * 1.5, cy);
-        ctx.lineTo(cx + r * 1.5, cy);
-        ctx.moveTo(cx, cy - r * 1.5);
-        ctx.lineTo(cx, cy + r * 1.5);
-        ctx.stroke();
-      };
-      const halfOv = ov > 2 ? ov * 0.5 : 0;
-      if (tile.col > 0) drawCross(mx + halfOv, my + ph * 0.5);
-      if (tile.col < plan.cols - 1) drawCross(mx + pw - halfOv, my + ph * 0.5);
-      if (tile.row > 0) drawCross(mx + pw * 0.5, my + halfOv);
-      if (tile.row < plan.rows - 1) drawCross(mx + pw * 0.5, my + ph - halfOv);
+      // Registration crosshairs centered on each overlap seam edge (only when overlapping)
+      if (plan.overlapMm > 0) {
+        const drawCross = (cx, cy) => {
+          const r = Math.max(3, 1.8 * effPxPerMm);
+          ctx.strokeStyle = "#111111";
+          ctx.lineWidth = Math.max(0.75, 0.18 * effPxPerMm);
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          ctx.moveTo(cx - r * 1.5, cy);
+          ctx.lineTo(cx + r * 1.5, cy);
+          ctx.moveTo(cx, cy - r * 1.5);
+          ctx.lineTo(cx, cy + r * 1.5);
+          ctx.stroke();
+        };
+        const halfOv = ov > 2 ? ov * 0.5 : 0;
+        if (tile.col > 0) drawCross(mx + halfOv, my + ph * 0.5);
+        if (tile.col < plan.cols - 1) drawCross(mx + pw - halfOv, my + ph * 0.5);
+        if (tile.row > 0) drawCross(mx + pw * 0.5, my + halfOv);
+        if (tile.row < plan.rows - 1) drawCross(mx + pw * 0.5, my + ph - halfOv);
+      }
 
       // Discreet header text above printable frame
       const fs = Math.max(7, Math.round(2.6 * effPxPerMm));
@@ -1324,7 +1334,7 @@
       ctx.font = `${Math.max(6, Math.round(2.1 * effPxPerMm))}px ui-monospace, Menlo, Consolas, monospace`;
       ctx.textAlign = "right";
       ctx.fillText(
-        `${plan.format} · ${plan.overlapMm.toFixed(0)} mm Überlappung`,
+        `${plan.format} · ${formatOverlapLabel(plan.overlapMm)}`,
         mx + pw,
         my - Math.max(2, 1.4 * effPxPerMm)
       );
@@ -1386,17 +1396,32 @@
     // Draw assembled artwork inside the tile frame
     ctx.drawImage(baseCanvas, artX, artY, baseCanvas.width, baseCanvas.height);
 
-    // Draw overlap seam zones in subtle translucent cyan-blue
-    ctx.fillStyle = "rgba(28, 91, 158, 0.20)";
-    for (let c = 1; c < plan.cols; c++) {
-      const ox = pad + plan.tiles[c].xMm * scaleX;
-      const ow = plan.overlapMm * scaleX;
-      ctx.fillRect(ox, pad, ow, gridH);
-    }
-    for (let r = 1; r < plan.rows; r++) {
-      const oy = pad + plan.tiles[r * plan.cols].yMm * scaleY;
-      const oh = plan.overlapMm * scaleY;
-      ctx.fillRect(pad, oy, gridW, oh);
+    // Draw overlap seam zones (positive) or omitted gap strips (negative)
+    if (plan.overlapMm > 0) {
+      ctx.fillStyle = "rgba(28, 91, 158, 0.22)";
+      for (let c = 1; c < plan.cols; c++) {
+        const ox = pad + plan.tiles[c].xMm * scaleX;
+        const ow = plan.overlapMm * scaleX;
+        ctx.fillRect(ox, pad, ow, gridH);
+      }
+      for (let r = 1; r < plan.rows; r++) {
+        const oy = pad + plan.tiles[r * plan.cols].yMm * scaleY;
+        const oh = plan.overlapMm * scaleY;
+        ctx.fillRect(pad, oy, gridW, oh);
+      }
+    } else if (plan.overlapMm < 0) {
+      const gapMm = Math.abs(plan.overlapMm);
+      ctx.fillStyle = "rgba(244, 247, 251, 0.88)";
+      for (let c = 1; c < plan.cols; c++) {
+        const gx = pad + (plan.tiles[c - 1].xMm + plan.printW) * scaleX;
+        const gw = gapMm * scaleX;
+        ctx.fillRect(gx, pad, gw, gridH);
+      }
+      for (let r = 1; r < plan.rows; r++) {
+        const gy = pad + (plan.tiles[(r - 1) * plan.cols].yMm + plan.printH) * scaleY;
+        const gh = gapMm * scaleY;
+        ctx.fillRect(pad, gy, gridW, gh);
+      }
     }
 
     // Draw dashed tile borders and crisp A1/A2/B1/B2 badges
@@ -1458,7 +1483,7 @@
     ctx.fillStyle = "#cfe1f5";
     ctx.font = "18px ui-monospace, Menlo, Consolas, monospace";
     ctx.fillText(
-      `${stem} · ${plan.count} × DIN ${plan.format} (${plan.cols}×${plan.rows}) · ${plan.overlapMm.toFixed(0)} mm Überlappung`,
+      `${stem} · ${plan.count} × DIN ${plan.format} (${plan.cols}×${plan.rows}) · ${formatOverlapLabel(plan.overlapMm)}`,
       44,
       78
     );
@@ -1474,25 +1499,34 @@
     const ox = boxX + (boxW - drawW) * 0.5;
     const oy = boxY + (boxH - drawH) * 0.5;
 
-    ctx.fillStyle = "#ffffff";
+    ctx.fillStyle = plan.overlapMm < 0 ? "#f4f7fb" : "#ffffff";
     ctx.fillRect(ox, oy, drawW, drawH);
 
-    // Art footprint
-    ctx.fillStyle = "#e8f0f9";
-    ctx.fillRect(
-      ox + plan.artOffsetXmm * s,
-      oy + plan.artOffsetYmm * s,
-      plan.artWmm * s,
-      plan.artHmm * s
-    );
-
-    // Overlap bands
-    ctx.fillStyle = "rgba(28, 91, 158, 0.22)";
-    for (let col = 1; col < plan.cols; col++) {
-      ctx.fillRect(ox + plan.tiles[col].xMm * s, oy, plan.overlapMm * s, drawH);
-    }
-    for (let row = 1; row < plan.rows; row++) {
-      ctx.fillRect(ox, oy + plan.tiles[row * plan.cols].yMm * s, drawW, plan.overlapMm * s);
+    // Art footprint (under tile frames when overlapping; split inside tiles when negative gap)
+    if (plan.overlapMm >= 0) {
+      ctx.fillStyle = "#e8f0f9";
+      ctx.fillRect(
+        ox + plan.artOffsetXmm * s,
+        oy + plan.artOffsetYmm * s,
+        plan.artWmm * s,
+        plan.artHmm * s
+      );
+      if (plan.overlapMm > 0) {
+        ctx.fillStyle = "rgba(28, 91, 158, 0.22)";
+        for (let col = 1; col < plan.cols; col++) {
+          ctx.fillRect(ox + plan.tiles[col].xMm * s, oy, plan.overlapMm * s, drawH);
+        }
+        for (let row = 1; row < plan.rows; row++) {
+          ctx.fillRect(ox, oy + plan.tiles[row * plan.cols].yMm * s, drawW, plan.overlapMm * s);
+        }
+      }
+    } else {
+      for (const tile of plan.tiles) {
+        const tx = ox + tile.xMm * s;
+        const ty = oy + tile.yMm * s;
+        ctx.fillStyle = "#e8f0f9";
+        ctx.fillRect(tx, ty, tile.wMm * s, tile.hMm * s);
+      }
     }
 
     // Tile borders & labels
@@ -1534,11 +1568,13 @@
       68,
       816
     );
-    ctx.fillText(
-      "2. Kacheln auf einem Leuchttisch anhand der Passkreuze (+) in der Überlappungszone exakt deckungsgleich ausrichten.",
-      68,
-      844
-    );
+    const step2 =
+      plan.overlapMm > 0
+        ? "2. Kacheln auf einem Leuchttisch anhand der Passkreuze (+) in der Überlappungszone exakt deckungsgleich ausrichten."
+        : plan.overlapMm < 0
+          ? `2. Kacheln mit ${Math.abs(plan.overlapMm).toFixed(0)} mm Abstand (Fuge) zueinander anordnen – der Zwischenraum wird im Motiv ausgespart.`
+          : "2. Kacheln ohne Überlappung direkt Kante an Kante anordnen.";
+    ctx.fillText(step2, 68, 844);
 
     return c;
   }
@@ -1734,7 +1770,7 @@
       els.statusPrintSize.textContent = `${(plan.artWmm / 10).toFixed(1)} × ${(plan.artHmm / 10).toFixed(1)} cm gesamt`;
       els.printSummary.textContent =
         `Gesamtmotiv: ${(plan.artWmm / 10).toFixed(1)} × ${(plan.artHmm / 10).toFixed(1)} cm auf ` +
-        `${plan.count} × DIN ${plan.format} (${plan.cols}×${plan.rows}, ${plan.overlapMm.toFixed(0)} mm Überlappung) · ${plan.dpi} DPI`;
+        `${plan.count} × DIN ${plan.format} (${plan.cols}×${plan.rows}, ${formatOverlapLabel(plan.overlapMm)}) · ${plan.dpi} DPI`;
       els.btnDownloadZip.textContent = `↓ Alle ${plan.count} Kacheln (ZIP)`;
       els.btnDownloadActiveTile.textContent = `↓ Kachel ${activeCode} herunterladen`;
       return;
@@ -2340,7 +2376,11 @@
       scheduleRender();
     });
     els.inpTileOverlap.addEventListener("input", () => {
-      state.print.tileOverlapMm = Math.max(0, Math.min(30, Number(els.inpTileOverlap.value) || 0));
+      const raw = els.inpTileOverlap.value.trim();
+      if (raw === "" || raw === "-") return;
+      const parsed = Number(raw);
+      if (!Number.isFinite(parsed)) return;
+      state.print.tileOverlapMm = Math.max(-50, Math.min(30, parsed));
       scheduleRender();
     });
     els.selTileFormat.addEventListener("change", () => {
