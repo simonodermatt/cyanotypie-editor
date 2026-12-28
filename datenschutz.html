@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Datenschutzerklärung (revDSG) — Cyanotypie-Editor</title>
+    <meta name="description" content="Datenschutzerklärung nach Schweizer revDSG für den Cyanotypie-Editor: 100 % lokale Verarbeitung im Browser, keine Uploads, keine Cookies, kein Tracking." />
+    <meta name="theme-color" content="#0c2b50" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="./assets/favicon-32x32.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png" />
+    <link rel="shortcut icon" href="./favicon.ico" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="header-inner">
+        <a href="./" class="brand-link">
+          <img src="./assets/logo.svg" alt="Cyanotypie-Editor Logo" class="brand-logo" />
+          <div class="brand-text">
+            <span class="brand-title">Cyanotypie-Editor</span>
+            <p class="brand-subtitle">Kontaktbelichtungs-Folien · 05_Folien</p>
+          </div>
+        </a>
+        <nav class="header-nav" aria-label="Hauptnavigation">
+          <a href="./" class="nav-link">← Zum Editor</a>
+          <a href="./impressum.html" class="nav-link">Impressum</a>
+          <a href="./datenschutz.html" class="nav-link is-active" aria-current="page">Datenschutz</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="legal-main">
+      <article class="legal-card">
+        <p class="legal-kicker">Schweizer revDSG · Stand Dezember 2026</p>
+        <h1>Datenschutzerklärung</h1>
+
+        <div class="legal-highlight">
+          <strong>Kurzfassung:</strong> Alle Bilder und TIFF-Scans werden zu <strong>100 % lokal
+          in deinem Browser</strong> verarbeitet. Es erfolgt kein Upload an unseren Server oder an
+          Dritte. Diese Seite verwendet weder Cookies noch Analyse-Tools noch externe
+          Schriftarten-CDNs.
+        </div>
+
+        <h2>1. Verantwortliche Stelle</h2>
+        <p>
+          Simon Odermatt, Reussinsel 38, 6003 Luzern, Schweiz<br />
+          E-Mail: <a href="mailto:simon@amzeichnen.ch">simon@amzeichnen.ch</a> · Telefon:
+          <a href="tel:+41795086124">079 508 61 24</a>
+        </p>
+
+        <h2>2. Verarbeitung von Bilddateien &amp; EXIF-Daten</h2>
+        <ul>
+          <li>
+            Ausgewählte Fotos, Scans und TIFF-Dateien werden ausschliesslich im Arbeitsspeicher
+            deines eigenen Browsers mittels HTML5-Canvas und lokal eingebundenem
+            <code>UTIF.js</code> dekodiert und umgewandelt.
+          </li>
+          <li>
+            Deine Dateien verlassen zu keinem Zeitpunkt dein Gerät über das Internet.
+          </li>
+          <li>
+            Beim Herunterladen der fertigen Druckfolie (PNG, JPEG oder 8-Bit Graustufen-TIFF)
+            werden keine EXIF- oder GPS-Metadaten des Originalfotos in die Exportdatei übernommen.
+          </li>
+        </ul>
+
+        <h2>3. Einbindung in lokales kunstArchiv (Embed-Modus)</h2>
+        <p>
+          Wird der Editor über den Parameter <code>?embed=1</code> innerhalb deiner eigenen lokalen
+          <code>kunstArchiv</code>-Instanz eingebettet, erfolgt der Bildaustausch ausschliesslich
+          browserintern per <code>postMessage</code> zwischen deinem Browser-Tab und deinem
+          lokalen <code>kunstArchiv</code>. Auch hierbei werden keine Bilddaten an GitHub oder
+          andere externe Server gesendet.
+        </p>
+
+        <h2>4. Cookies, Tracking &amp; externe Dienste</h2>
+        <ul>
+          <li>Keine Analyse-, Statistik- oder Werbe-Cookies.</li>
+          <li>Keine externen Schriftarten-CDNs, Social-Media-Tracker oder Analyse-Skripte.</li>
+          <li>
+            <strong>Offline-Fähigkeit (PWA):</strong> Zur schnelleren Ladezeit und Offline-Nutzung
+            kann der Browser statische Programmdateien (HTML, CSS, JS, Icons) über einen Service
+            Worker lokal im Browser-Cache speichern. Es werden dabei keine Bilddateien gespeichert.
+          </li>
+        </ul>
+
+        <h2>5. Hosting &amp; Server-Logfiles (GitHub Pages)</h2>
+        <p>
+          Diese statische Webseite wird über GitHub Pages gehostet (GitHub, Inc., 88 Colin P Kelly
+          Jr St, San Francisco, CA 94107, USA). Beim Aufruf der Seite verarbeitet GitHub aus
+          technischen Gründen und zur Sicherheit ggf. Verbindungsdaten wie IP-Adresse, Zeitpunkt des
+          Abrufs, Browsertyp und abgerufene Datei. Weitere Informationen findest du in der
+          <a href="https://docs.github.com/de/site-policy/privacy-policies/github-general-privacy-statement" rel="noopener noreferrer" target="_blank">Datenschutzerklärung von GitHub</a>.
+        </p>
+
+        <h2>6. Deine Rechte &amp; Kontakt</h2>
+        <p>
+          Nach dem Schweizerischen Datenschutzgesetz (revDSG) hast du insbesondere das Recht auf
+          Auskunft, Berichtigung, Löschung und Datenherausgabe. Da der Editor selbst keine
+          Personendaten erhebt oder speichert, liegen uns keine entsprechenden Daten vor. Bei
+          Fragen erreichst du uns jederzeit unter
+          <a href="mailto:simon@amzeichnen.ch">simon@amzeichnen.ch</a>.
+        </p>
+      </article>
+    </main>
+
+    <footer class="site-footer">
+      <div class="footer-inner">
+        <span>© 2026 Simon Odermatt · Atelier Reussinsel 38, Luzern</span>
+        <nav class="footer-links" aria-label="Fussnavigation">
+          <a href="./">Editor</a>
+          <a href="./impressum.html">Impressum &amp; Disclaimer</a>
+          <a href="https://github.com/simonodermatt/cyanotypie-editor" rel="noopener noreferrer" target="_blank">GitHub</a>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>

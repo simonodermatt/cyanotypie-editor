@@ -1,0 +1,493 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Cyanotypie-Editor — Negativ-Folien direkt im Browser erstellen</title>
+    <meta
+      name="description"
+      content="Wandle Fotos und TIFF-Scans kostenlos und 100 % lokal im Browser in druckfertige Cyanotypie-Negativfolien um: Graustufen, Invertieren, Kontrast, Spiegeln, Blau-Vorschau, Histogramm, Testkeil & DPI-Export."
+    />
+    <meta property="og:title" content="Cyanotypie-Editor" />
+    <meta
+      property="og:description"
+      content="Negativ-Folien für Cyanotypie-Kontaktbelichtung direkt im Browser erstellen — 100 % lokal, ohne Server-Upload, inkl. TIFF-Unterstützung."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://simonodermatt.github.io/cyanotypie-editor/" />
+    <meta
+      property="og:image"
+      content="https://simonodermatt.github.io/cyanotypie-editor/assets/logo.png"
+    />
+
+    <meta name="theme-color" content="#0c2b50" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Cyanotypie-Editor" />
+
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="./assets/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="./assets/favicon-16x16.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png" />
+    <link rel="shortcut icon" href="./favicon.ico" />
+
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="header-inner">
+        <a href="./" class="brand-link">
+          <img src="./assets/logo.svg" alt="Cyanotypie-Editor Logo" class="brand-logo" />
+          <div class="brand-text">
+            <h1 class="brand-title">Cyanotypie-Editor</h1>
+            <p class="brand-subtitle">Kontaktbelichtungs-Folien · 05_Folien</p>
+          </div>
+        </a>
+
+        <nav class="header-nav" aria-label="Hauptnavigation">
+          <span class="privacy-chip" title="Alle Bilddaten bleiben lokal auf deinem Gerät">
+            <span class="privacy-dot" aria-hidden="true"></span>
+            100 % lokal · kein Upload
+          </span>
+          <a href="./impressum.html" class="nav-link">Impressum</a>
+          <a href="./datenschutz.html" class="nav-link">Datenschutz</a>
+        </nav>
+      </div>
+    </header>
+
+    <div class="embed-banner" id="embed-banner" hidden>
+      <div class="embed-banner-inner">
+        <span>
+          Verbunden mit <strong>kunstArchiv</strong>
+          <span class="embed-work-badge" id="embed-work-code" hidden></span>
+        </span>
+        <span id="embed-status-text">Bearbeite die Folie und speichere sie direkt in <code>05_Folien/</code>.</span>
+      </div>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+    <main class="workspace">
+      <!-- ============================================================ -->
+      <!-- EMPTY STATE: UPLOAD / DROPZONE                               -->
+      <!-- ============================================================ -->
+      <section class="upload-stage" id="upload-stage">
+        <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Bilddatei auswählen oder hierher ziehen">
+          <img src="./assets/logo.svg" alt="" class="dropzone-icon" aria-hidden="true" />
+          <h2>Foto oder TIFF-Vorlage in eine Cyanotypie-Folie umwandeln</h2>
+          <p>
+            Ziehe dein Bild hierher oder wähle eine Datei von deinem Gerät. Die Umwandlung in eine
+            seitenverkehrte Negativ-Folie läuft vollständig lokal in deinem Browser.
+          </p>
+          <div class="dropzone-actions">
+            <button type="button" class="btn btn-primary" id="btn-pick-file">
+              Datei auswählen
+            </button>
+            <button type="button" class="btn" id="btn-take-photo">
+              Foto aufnehmen
+            </button>
+            <button type="button" class="btn btn-subtle" id="btn-load-sample">
+              Beispielmotiv testen
+            </button>
+          </div>
+          <div class="format-row" aria-label="Unterstützte Dateiformate">
+            <span class="format-tag">TIFF (8 / 16 Bit)</span>
+            <span class="format-tag">PNG</span>
+            <span class="format-tag">JPG</span>
+            <span class="format-tag">WebP</span>
+            <span class="format-tag">BMP</span>
+          </div>
+        </div>
+
+        <input
+          type="file"
+          id="file-input"
+          accept="image/*,.tif,.tiff"
+          hidden
+        />
+        <input
+          type="file"
+          id="camera-input"
+          accept="image/*"
+          capture="environment"
+          hidden
+        />
+
+        <div class="workflow-strip">
+          <div class="workflow-step">
+            <span class="workflow-num">01 / LADEN</span>
+            <h3>Foto oder Scan wählen</h3>
+            <p>
+              Direkt vom Smartphone, Desktop oder aus <code>kunstArchiv</code> — inklusive
+              hochauflösender TIFF-Scans.
+            </p>
+          </div>
+          <div class="workflow-step">
+            <span class="workflow-num">02 / EINSTELLEN</span>
+            <h3>Folie &amp; Blau-Vorschau</h3>
+            <p>
+              Exakter <code>kunstArchiv</code>-Standard (Graustufen, Negativ, Kontrast 1.4,
+              gespiegelt) plus Live-Cyanotypie-Simulation.
+            </p>
+          </div>
+          <div class="workflow-step">
+            <span class="workflow-num">03 / SPEICHERN</span>
+            <h3>Folie herunterladen</h3>
+            <p>
+              Verlustfrei als PNG, JPEG oder 8-Bit Graustufen-TIFF mit DPI-Wert, optionalem Rand,
+              Passkreuzen &amp; Testkeil.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================ -->
+      <!-- ACTIVE EDITOR                                                -->
+      <!-- ============================================================ -->
+      <section class="editor-layout" id="editor-layout" hidden>
+        <!-- LEFT: STAGE -->
+        <div class="stage-card">
+          <div class="stage-toolbar">
+            <div class="segmented" role="tablist" aria-label="Ansichtsmodus">
+              <button type="button" class="seg-btn is-active" data-view="foil" role="tab" aria-selected="true">
+                Druckfolie
+              </button>
+              <button type="button" class="seg-btn" data-view="cyano" role="tab" aria-selected="false">
+                Blau-Vorschau
+              </button>
+              <button type="button" class="seg-btn" data-view="original" role="tab" aria-selected="false">
+                Original
+              </button>
+              <button type="button" class="seg-btn" data-view="compare" role="tab" aria-selected="false">
+                Vergleich
+              </button>
+            </div>
+
+            <div class="stage-actions">
+              <div class="mat-switcher" aria-label="Hintergrund der Vorschau">
+                <button type="button" class="mat-dot is-active" data-mat="light" title="Heller Leuchttisch"></button>
+                <button type="button" class="mat-dot" data-mat="white" title="Weisses Papier"></button>
+                <button type="button" class="mat-dot" data-mat="dark" title="Tiefblauer Hintergrund"></button>
+              </div>
+              <button type="button" class="btn btn-sm" id="btn-reset-all" title="Alle Regler auf kunstArchiv-Standard zurücksetzen">
+                Standard
+              </button>
+              <button type="button" class="btn btn-sm" id="btn-new-image">
+                Neues Bild
+              </button>
+            </div>
+          </div>
+
+          <div class="stage-viewport" id="stage-viewport">
+            <div class="stage-loading" id="stage-loading" hidden>
+              <div class="spinner" aria-hidden="true"></div>
+              <span id="stage-loading-text">Bild wird vorbereitet…</span>
+            </div>
+
+            <div class="canvas-frame" id="canvas-frame">
+              <canvas id="preview-canvas" class="preview-canvas"></canvas>
+
+              <div class="compare-layer" id="compare-layer" hidden>
+                <canvas id="compare-canvas"></canvas>
+              </div>
+              <div
+                class="compare-handle"
+                id="compare-handle"
+                hidden
+                role="slider"
+                aria-label="Vorher-Nachher-Regler"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-valuenow="50"
+                tabindex="0"
+              ></div>
+              <span class="compare-tag compare-tag-left" id="compare-tag-left" hidden>ORIGINAL</span>
+              <span class="compare-tag compare-tag-right" id="compare-tag-right" hidden>DRUCKFOLIE</span>
+            </div>
+          </div>
+
+          <div class="stage-statusbar">
+            <div class="status-group">
+              <span class="status-file" id="status-filename">—</span>
+              <span id="status-dimensions">— × — px</span>
+              <span id="status-print-size">— × — mm @ 300 DPI</span>
+            </div>
+            <div class="status-group">
+              <span id="status-bitdepth">8-Bit</span>
+              <span id="status-orientation">Gespiegelt</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- RIGHT: CONTROLS RAIL -->
+        <aside class="controls-rail" aria-label="Werkzeuge und Einstellungen">
+          <!-- HISTOGRAM -->
+          <div class="panel">
+            <div class="panel-head">
+              <h2 class="panel-title">Histogramm · Dichte</h2>
+              <button type="button" class="btn btn-sm btn-subtle" id="btn-auto-levels">
+                Auto-Tonwert
+              </button>
+            </div>
+            <canvas id="histogram-canvas" class="histogram-canvas" width="320" height="76"></canvas>
+            <div class="hist-meta">
+              <span id="hist-black">Schwarz: 0 %</span>
+              <span id="hist-mean">Mitte: 0</span>
+              <span id="hist-white">Weiss: 0 %</span>
+            </div>
+          </div>
+
+          <!-- PRESETS -->
+          <div class="panel">
+            <div class="panel-head">
+              <h2 class="panel-title">Vorlagen (Presets)</h2>
+            </div>
+            <div class="preset-grid" id="preset-grid">
+              <button type="button" class="preset-btn is-active" data-preset="kunstarchiv">
+                kunstArchiv Standard
+                <span>Negativ · K 1.40 · gespiegelt</span>
+              </button>
+              <button type="button" class="preset-btn" data-preset="graphic">
+                Hoher Kontrast
+                <span>Negativ · K 1.75 · Grafik</span>
+              </button>
+              <button type="button" class="preset-btn" data-preset="halftone">
+                Weiche Halbtöne
+                <span>Negativ · K 1.20 · Gamma 1.15</span>
+              </button>
+              <button type="button" class="preset-btn" data-preset="neutral">
+                Original Neutral
+                <span>Positiv · K 1.00 · normal</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- TRANSFORM -->
+          <div class="panel">
+            <div class="panel-head">
+              <h2 class="panel-title">Folie &amp; Ausrichtung</h2>
+            </div>
+            <div class="toggle-grid">
+              <button type="button" class="btn btn-sm btn-toggle is-active" id="btn-invert" aria-pressed="true">
+                Invertieren (Negativ)
+              </button>
+              <button type="button" class="btn btn-sm btn-toggle is-active" id="btn-mirror-x" aria-pressed="true">
+                Spiegeln ↔ (Druck)
+              </button>
+              <button type="button" class="btn btn-sm btn-toggle" id="btn-mirror-y" aria-pressed="false">
+                Spiegeln ↕
+              </button>
+              <button type="button" class="btn btn-sm btn-toggle" id="btn-scurve" aria-pressed="false">
+                UV-S-Kurve
+              </button>
+            </div>
+            <div class="rotate-row">
+              <button type="button" class="btn btn-sm" id="btn-rotate-left">↺ 90° links</button>
+              <button type="button" class="btn btn-sm" id="btn-rotate-right">↻ 90° rechts</button>
+            </div>
+          </div>
+
+          <!-- TONE & CONTRAST -->
+          <div class="panel">
+            <div class="panel-head">
+              <h2 class="panel-title">Tonwert &amp; Kontrast</h2>
+            </div>
+            <div class="control-stack">
+              <label class="slider-field">
+                <span class="slider-label-row">
+                  <span>Kontrast</span>
+                  <span class="slider-value" id="val-contrast">1.40</span>
+                </span>
+                <input type="range" id="rng-contrast" min="0.50" max="2.50" step="0.05" value="1.40" />
+              </label>
+
+              <label class="slider-field">
+                <span class="slider-label-row">
+                  <span>Helligkeit</span>
+                  <span class="slider-value" id="val-brightness">0</span>
+                </span>
+                <input type="range" id="rng-brightness" min="-80" max="80" step="1" value="0" />
+              </label>
+
+              <label class="slider-field">
+                <span class="slider-label-row">
+                  <span>Gamma (Mitten)</span>
+                  <span class="slider-value" id="val-gamma">1.00</span>
+                </span>
+                <input type="range" id="rng-gamma" min="0.40" max="2.20" step="0.05" value="1.00" />
+              </label>
+
+              <label class="slider-field">
+                <span class="slider-label-row">
+                  <span>Schwarzpunkt</span>
+                  <span class="slider-value" id="val-black">0 %</span>
+                </span>
+                <input type="range" id="rng-black" min="0" max="45" step="1" value="0" />
+              </label>
+
+              <label class="slider-field">
+                <span class="slider-label-row">
+                  <span>Weisspunkt</span>
+                  <span class="slider-value" id="val-white">100 %</span>
+                </span>
+                <input type="range" id="rng-white" min="55" max="100" step="1" value="100" />
+              </label>
+
+              <label class="slider-field">
+                <span class="slider-label-row">
+                  <span>Schärfen (Folie)</span>
+                  <span class="slider-value" id="val-sharpen">Aus</span>
+                </span>
+                <input type="range" id="rng-sharpen" min="0" max="2" step="1" value="0" />
+              </label>
+            </div>
+          </div>
+
+          <!-- CYANOTYPE SIMULATION TONE -->
+          <details class="panel" id="panel-tone">
+            <summary class="panel-head">
+              <h2 class="panel-title">Blau-Vorschau Tonung</h2>
+            </summary>
+            <p class="export-hint export-hint-tight">
+              Wirkt nur auf die Vorschau „Blau-Vorschau“ — die exportierte Druckfolie bleibt neutral
+              graustufig.
+            </p>
+            <div class="tone-row" id="tone-row">
+              <button type="button" class="tone-btn is-active" data-tone="prussian">
+                <span class="tone-swatch tone-swatch-prussian"></span>
+                Preussisch
+              </button>
+              <button type="button" class="tone-btn" data-tone="deep">
+                <span class="tone-swatch tone-swatch-deep"></span>
+                Tiefblau
+              </button>
+              <button type="button" class="tone-btn" data-tone="cyan">
+                <span class="tone-swatch tone-swatch-cyan"></span>
+                Kaltblau
+              </button>
+              <button type="button" class="tone-btn" data-tone="tea">
+                <span class="tone-swatch tone-swatch-tea"></span>
+                Teetönung
+              </button>
+            </div>
+          </details>
+
+          <!-- PRINT / FOIL LAYOUT -->
+          <details class="panel" id="panel-print">
+            <summary class="panel-head">
+              <h2 class="panel-title">Druckbogen · Rand &amp; Testkeil</h2>
+            </summary>
+            <div class="control-stack">
+              <div class="field-grid-2">
+                <label class="input-field">
+                  <span>Auflösung (Export)</span>
+                  <select id="sel-max-dim">
+                    <option value="0" selected>Original</option>
+                    <option value="4000">Max. 4000 px</option>
+                    <option value="3000">Max. 3000 px</option>
+                    <option value="2400">Max. 2400 px</option>
+                  </select>
+                </label>
+                <label class="input-field">
+                  <span>Druck-DPI (Metadaten)</span>
+                  <select id="sel-dpi">
+                    <option value="150">150 DPI</option>
+                    <option value="300" selected>300 DPI</option>
+                    <option value="600">600 DPI</option>
+                  </select>
+                </label>
+              </div>
+
+              <label class="input-field">
+                <span>Weisser Folienrand (mm)</span>
+                <input type="number" id="inp-border-mm" min="0" max="30" step="1" value="0" />
+              </label>
+
+              <label class="check-row">
+                <input type="checkbox" id="chk-crop-marks" />
+                <span>Schnitt- &amp; Passkreuze im Rand</span>
+              </label>
+
+              <label class="check-row">
+                <input type="checkbox" id="chk-step-wedge" />
+                <span>11-Stufen-Belichtungskeil am Rand</span>
+              </label>
+
+              <label class="check-row">
+                <input type="checkbox" id="chk-label" />
+                <span>Notiz / Werk-ID im Rand drucken</span>
+              </label>
+
+              <label class="input-field" id="label-text-wrap" hidden>
+                <span>Rand-Text</span>
+                <input type="text" id="inp-label-text" placeholder="z. B. CYA_20491 · K 1.40" maxlength="80" />
+              </label>
+
+              <div class="print-summary" id="print-summary">—</div>
+            </div>
+          </details>
+
+          <!-- EXPORT / SAVE -->
+          <div class="panel">
+            <div class="panel-head">
+              <h2 class="panel-title">Folie exportieren</h2>
+            </div>
+
+            <div class="save-archive-box" id="save-archive-box" hidden>
+              <button type="button" class="btn btn-primary btn-block" id="btn-save-archive">
+                In kunstArchiv speichern (05_Folien/)
+              </button>
+              <p class="export-hint">
+                Speichert die fertige Folie als PNG (verlustfrei, mit DPI) direkt im Werk-Ordner.
+              </p>
+            </div>
+
+            <label class="input-field">
+              <span>Dateiname (ohne Endung)</span>
+              <input type="text" id="inp-export-name" placeholder="negativ_motiv" />
+            </label>
+
+            <div class="export-grid">
+              <button type="button" class="btn btn-primary btn-sm" id="btn-download-png">
+                ↓ PNG
+              </button>
+              <button type="button" class="btn btn-sm" id="btn-download-tiff">
+                ↓ TIFF
+              </button>
+              <button type="button" class="btn btn-sm" id="btn-download-jpg">
+                ↓ JPG
+              </button>
+            </div>
+            <p class="export-hint">
+              <strong>PNG</strong> (empfohlen) und <strong>TIFF</strong> speichern verlustfreie
+              8-Bit-Graustufen inklusive DPI-Wert. Beim Export werden keine EXIF-/GPS-Daten
+              übernommen.
+            </p>
+          </div>
+        </aside>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="footer-inner">
+        <span>© 2026 Simon Odermatt · Atelier Reussinsel 38, Luzern · 100 % lokal im Browser</span>
+        <nav class="footer-links" aria-label="Rechtliches und Links">
+          <a href="./impressum.html">Impressum &amp; Disclaimer</a>
+          <a href="./datenschutz.html">Datenschutz (revDSG)</a>
+          <a href="https://github.com/simonodermatt/cyanotypie-editor" rel="noopener noreferrer" target="_blank">
+            GitHub
+          </a>
+        </nav>
+      </div>
+    </footer>
+
+    <script src="./vendor/utif/UTIF.js"></script>
+    <script src="./tiff-writer.js"></script>
+    <script src="./app.js"></script>
+  </body>
+</html>

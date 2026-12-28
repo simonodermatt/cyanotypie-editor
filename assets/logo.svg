@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">Cyanotypie-Editor Logo</title>
+  <desc id="desc">Preussischblaues Quadrat mit weisser Kontaktbelichtungs-Blende und halb positiv, halb negativ dargestelltem botanischem Blatt.</desc>
+  <defs>
+    <radialGradient id="cyanoBg" cx="32%" cy="22%" r="88%">
+      <stop offset="0%" stop-color="#1E609F" />
+      <stop offset="56%" stop-color="#103A68" />
+      <stop offset="100%" stop-color="#071D36" />
+    </radialGradient>
+    <linearGradient id="paperWhite" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="100%" stop-color="#E6F0FA" />
+    </linearGradient>
+    <clipPath id="leftHalf">
+      <rect x="0" y="0" width="256" height="512" />
+    </clipPath>
+    <clipPath id="rightHalf">
+      <rect x="256" y="0" width="256" height="512" />
+    </clipPath>
+  </defs>
+
+  <!-- Prussian Blue Cyanotype Plate -->
+  <rect x="16" y="16" width="480" height="480" rx="108" fill="url(#cyanoBg)" />
+  <rect x="34" y="34" width="444" height="444" rx="92" fill="none" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="2.5" />
+
+  <!-- Contact-Print Registration Corner Marks -->
+  <g fill="none" stroke="#FFFFFF" stroke-opacity="0.45" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M84 114 V84 H114" />
+    <path d="M398 84 H428 V114" />
+    <path d="M84 398 V428 H114" />
+    <path d="M428 398 V428 H398" />
+  </g>
+
+  <!-- Left Half: Exposed White Field with Prussian Blue Negative Leaf -->
+  <g clip-path="url(#leftHalf)">
+    <circle cx="256" cy="256" r="142" fill="url(#paperWhite)" />
+    <!-- Negative Leaf Silhouette (Prussian blue) -->
+    <path d="M256 142 C194 188 176 248 197 302 C211 338 234 356 256 362 Z" fill="#0F3764" />
+    <!-- Central Stem & Botanical Veins (White) -->
+    <path d="M256 168 V378" fill="none" stroke="#FFFFFF" stroke-width="7.5" stroke-linecap="round" />
+    <path d="M256 226 L219 205 M256 266 L209 242 M256 306 L218 283" fill="none" stroke="#FFFFFF" stroke-width="5.5" stroke-linecap="round" />
+  </g>
+
+  <!-- Right Half: Prussian Blue Negative Field with Crisp White Positive Leaf -->
+  <g clip-path="url(#rightHalf)">
+    <!-- Positive Leaf Silhouette (White) -->
+    <path d="M256 142 C318 188 336 248 315 302 C301 338 278 356 256 362 Z" fill="url(#paperWhite)" />
+    <!-- Central Stem & Botanical Veins (Prussian blue) -->
+    <path d="M256 168 V378" fill="none" stroke="#0F3764" stroke-width="7.5" stroke-linecap="round" />
+    <path d="M256 226 L293 205 M256 266 L303 242 M256 306 L294 283" fill="none" stroke="#0F3764" stroke-width="5.5" stroke-linecap="round" />
+    <!-- Delicate UV Sun Rays -->
+    <g fill="none" stroke="#FFFFFF" stroke-opacity="0.68" stroke-width="6.5" stroke-linecap="round">
+      <path d="M337 177 L355 159" />
+      <path d="M358 256 L380 256" />
+      <path d="M337 335 L355 353" />
+    </g>
+  </g>
+
+  <!-- Center Divider Line (inside ring) -->
+  <line x1="256" y1="112" x2="256" y2="400" stroke="#FFFFFF" stroke-width="3" stroke-opacity="0.95" />
+
+  <!-- Crisp Outer Aperture Ring -->
+  <circle cx="256" cy="256" r="146" fill="none" stroke="url(#paperWhite)" stroke-width="20" />
+</svg>
